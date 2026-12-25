@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第9回｜ワークシート</title>
+  <script>
+    // 読み込み時のちらつきを避けるため、描画の前に配色を決める
+    (() => {
+      let saved = null;
+      try { saved = localStorage.getItem("lesson09-theme"); } catch { /* 保存できない環境では端末の設定に従う */ }
+      document.documentElement.dataset.theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #eef2f7;
+      --paper: #ffffff;
+      --field: #ffffff;
+      --soft: #e4e9f1;
+      --ink: #17233c;
+      --muted: #55617a;
+      --line: #cbd4e1;
+      --field-line: #93a2ba;
+      --bar-bg: #17233c;
+      --current: #17233c;
+      --mine: #1d4ed8;
+      --mine-solid: #1d4ed8;
+      --mine-bg: #eaf1ff;
+      --mine-line: #a9c1f5;
+      --sample-line: #f2b705;
+      --sample-bg: #fff8dc;
+      --on-sample: #17233c;
+      --ok: #0f7a4d;
+      --err: #b42318;
+      --bar: 60px;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0f1626;
+      --paper: #182238;
+      --field: #0f182b;
+      --soft: #24304a;
+      --ink: #e6ecf7;
+      --muted: #a7b3c9;
+      --line: #35425d;
+      --field-line: #6a7a99;
+      --bar-bg: #0a101d;
+      --current: #2f62d9;
+      --mine: #8fb4ff;
+      --mine-solid: #2f62d9;
+      --mine-bg: #16294d;
+      --mine-line: #3a5a9c;
+      --sample-line: #e0ab18;
+      --sample-bg: #2b2613;
+      --ok: #5fd3a0;
+      --err: #ff9b8f;
+    }
+
+    * { box-sizing: border-box; }
+    html { font-size: 17px; scroll-behavior: smooth; scroll-padding-top: calc(var(--bar) + 16px); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+      line-height: 1.75;
+      overflow-wrap: anywhere;
+    }
+    h1, h2, h3, h4 { line-height: 1.4; margin: 0; text-wrap: balance; word-break: auto-phrase; }
+    p { margin: 0 0 0.8em; }
+    ul, ol { margin: 0 0 0.8em; padding-left: 1.4em; }
+    li { margin-bottom: 0.25em; }
+    a { color: var(--mine); }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 3px solid var(--sample-line); outline-offset: 2px; }
+
+    button {
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      padding: 0.4em 0.9em;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--paper);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--ink); }
+    button.primary { background: var(--mine-solid); border-color: var(--mine-solid); color: #fff; }
+    button.primary:hover { filter: brightness(0.88); }
+    button:disabled { opacity: 0.55; cursor: default; }
+
+    /* 上部バー */
+    .bar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      min-height: var(--bar);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 20px;
+      background: var(--bar-bg);
+      color: #fff;
+    }
+    .bar-title { font-weight: 700; margin-right: auto; }
+    .bar button { background: transparent; color: #fff; border-color: #6d7a94; white-space: nowrap; }
+    .bar button:hover { border-color: #fff; }
+    .bar a { color: #fff; font-size: 0.88rem; font-weight: 700; white-space: nowrap; }
+
+    /* 全体 */
+    .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1080px; margin: 0 auto; }
+    .side {
+      position: sticky;
+      top: var(--bar);
+      align-self: start;
+      max-height: calc(100vh - var(--bar));
+      overflow-y: auto;
+      padding: 24px 12px 24px 20px;
+    }
+    .side ol { list-style: none; margin: 0; padding: 0; }
+    .side a {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+    .side a:hover { background: var(--soft); }
+    .side a[aria-current] { background: var(--current); color: #fff; }
+    .side .filled { color: var(--ok); font-weight: 700; }
+    .side a[aria-current] .filled { color: #8ff0c1; }
+    main { padding: 24px 20px 80px; min-width: 0; }
+
+    section { background: var(--paper); border-radius: 10px; padding: 32px; margin-bottom: 24px; }
+    main > section:not(.current) { display: none; }
+    .steps { display: flex; justify-content: space-between; gap: 10px; }
+    .head { margin-bottom: 20px; }
+    h1 { font-size: 2.1rem; }
+    h2 { font-size: 1.75rem; }
+    h3 { font-size: 1.15rem; margin: 1.4em 0 0.5em; }
+    h4 { font-size: 1rem; margin-bottom: 0.4em; }
+    .goal { font-size: 1.12rem; margin-top: 0.5em; }
+    .ref { font-size: 0.9rem; }
+
+    /* 入力 */
+    .field { display: block; margin-bottom: 16px; }
+    .field > span { display: block; font-weight: 700; margin-bottom: 4px; }
+    .field > small { display: block; color: var(--muted); font-size: 0.85rem; margin-bottom: 6px; line-height: 1.6; }
+    input[type="text"], textarea, select {
+      width: 100%;
+      font: inherit;
+      color: var(--ink);
+      background: var(--field);
+      border: 1px solid var(--field-line);
+      border-radius: 6px;
+      padding: 0.5em 0.7em;
+    }
+    textarea { min-height: 5.4em; resize: vertical; field-sizing: content; }
+    ::placeholder { color: var(--muted); opacity: 1; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+    .preview { background: var(--field); border-left: 4px solid var(--mine); padding: 12px 16px; font-size: 1.08rem; font-weight: 700; }
+
+    .track { border: 0; padding: 0; margin: 0 0 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .track legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
+    .track label, .check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+    .track label { background: var(--field); border: 1px solid var(--field-line); border-radius: 6px; padding: 12px 14px; }
+    .track label:has(:checked) { border-color: var(--mine); box-shadow: 0 0 0 2px var(--mine); }
+    input[type="radio"], input[type="checkbox"] { width: 1.1em; height: 1.1em; margin-top: 0.35em; flex: none; accent-color: var(--mine); }
+    .check { margin-bottom: 8px; }
+
+    /* AI への依頼文 */
+    .ai { border: 1px solid var(--line); border-radius: 8px; margin: 20px 0; overflow: hidden; }
+    .ai-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: var(--soft); }
+    .ai-head h4 { margin: 0 auto 0 0; }
+    .ai-head button { flex: none; }
+    pre {
+      margin: 0;
+      padding: 16px;
+      font: inherit;
+      font-size: 0.92rem;
+      line-height: 1.75;
+      white-space: pre-wrap;
+      background: var(--field);
+    }
+    .cmd { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 0.8em; }
+    .ai pre { max-height: 22em; overflow-y: auto; }
+
+    /* 構成図 */
+    .arch { display: flex; align-items: center; justify-content: center; gap: 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 22px 16px; margin: 10px 0 16px; }
+    .arch-col { display: grid; gap: 10px; flex: 1 1 0; max-width: 260px; }
+    .arch-node { border: 2px solid var(--ink); border-radius: 6px; padding: 10px 12px; text-align: center; line-height: 1.5; background: var(--paper); }
+    .arch-node b { display: block; }
+    .arch-node span { font-size: 0.85rem; color: var(--muted); }
+    .arch-node.store { border-style: dashed; }
+    .arch-arrow { font-size: 1.7rem; font-weight: 700; flex: none; }
+    .memo { border: 1px solid var(--line); border-radius: 8px; max-height: 34em; overflow-y: auto; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+    .note { font-size: 0.9rem; color: var(--muted); }
+
+    @media (max-width: 900px) {
+      .layout { display: block; }
+      .side { position: static; max-height: none; padding: 16px 12px 0; }
+      main { padding: 16px 12px 60px; }
+      section { padding: 22px 18px; }
+      .bar { flex-wrap: wrap; padding: 8px 12px; }
+      .two, .track { grid-template-columns: 1fr; }
+      .arch { flex-direction: column; }
+      .arch-col { width: 100%; }
+      .arch-arrow { transform: rotate(90deg); }
+      h1 { font-size: 1.7rem; }
+      h2 { font-size: 1.45rem; }
+    }
+    @media (max-width: 600px) {
+      .bar { position: static; }
+      html { scroll-padding-top: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media print { main > section:not(.current) { display: block; } .bar, .side, .ai, .actions, .steps { display: none; } .layout { display: block; } }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <span class="bar-title">第9回 ワークシート</span>
+    <a target="lesson09-lecture" href="index.html">講義資料</a>
+    <button type="button" id="theme">ダーク表示</button>
+  </header>
+
+  <div class="layout">
+    <nav class="side" aria-label="ワークシートの項目">
+      <ol id="nav"></ol>
+    </nav>
+
+    <main>
+      <section id="intro" data-nav="はじめに">
+        <div class="head">
+          <h1>自分のプロダクトのワークシート</h1>
+          <p class="goal">書いた内容は AI への依頼文に自動で入り、最後に次回の発表メモになります。</p>
+        </div>
+
+        <fieldset class="track">
+          <legend>今の状況に近いのは？（後で変えられます）</legend>
+          <label><input type="radio" name="track" value="new" checked /><span><b>これから作る</b><br />アイデアがまだの人、考え中の人</span></label>
+          <label><input type="radio" name="track" value="wip" /><span><b>もう作り始めている</b><br />コードや画面が少しでもある人</span></label>
+        </fieldset>
+        <p class="note">入力した内容は、このブラウザの中だけに保存されます。別の PC やブラウザには引き継がれず、消えることもあるため、最後に必ず発表メモをダウンロードしてください。本名、住所、パスワードなどは書かないでください。</p>
+      </section>
+
+      <section id="experience" data-nav="① 体験" data-need="who,what,feel">
+        <div class="head">
+          <h2>① 誰に、どんな体験を届ける？</h2>
+          <p class="goal">メモを書き、AI と話してから、紹介文を1つ作ります。</p>
+          <p class="ref"><a target="lesson09-lecture" href="index.html#experience">講義のスライドを見返す</a></p>
+        </div>
+
+        <label class="field"><span>アイデアのメモ</span><small>単語だけでも大丈夫です。思いつくものを並べましょう。</small><textarea data-key="ideas" placeholder="例：猫、音ゲー、部活の予定、推しの紹介"></textarea></label>
+
+        <div class="ai" data-track="new">
+          <div class="ai-head"><h4>AI に頼む：アイデアを引き出してもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>私は授業の自由制作で、Web アプリかゲームを作ります。何を作るかを一緒に考えてください。
+
+- 好きなこと、最近楽しかったこと、不便に感じたことなどを、1問ずつ質問してください。質問は全部で5問までです。
+- 答えがそろったら、案を3つ出してください。便利なもの、楽しいもの、表現するものを混ぜてください。
+- それぞれ「誰が、どんなときに、何をして、どうなるか」を1文で書いてください。
+- どれにするかは私が決めます。まだコードは書かないでください。
+
+今の時点のメモ：{{ideas}}</pre>
+        </div>
+        <div class="ai" data-track="wip">
+          <div class="ai-head"><h4>AI に頼む：今のプロダクトを言葉にしてもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>このプロジェクトのファイルを読んで、今のプロダクトを整理してください。コードは変更しないでください。
+
+1. 今できることを、使う人の目線で箇条書きにしてください。
+2. 「誰が、どんなときに、何をして、どうなるプロダクトか」を1文で書いてください。
+3. コードだけでは分からないことは推測せず、私に質問してください。
+
+私のメモ：{{ideas}}</pre>
+        </div>
+
+        <label class="field"><span>プロダクト名（仮で OK）</span><input type="text" data-key="title" /></label>
+        <div class="two">
+          <label class="field"><span>誰が</span><input type="text" data-key="who" placeholder="例：クラスの友達" /></label>
+          <label class="field"><span>どんなときに</span><input type="text" data-key="when" placeholder="例：休み時間" /></label>
+          <label class="field"><span>何をする</span><input type="text" data-key="what" placeholder="例：1分のパズルで遊ぶ" /></label>
+          <label class="field"><span>すると、どうなる（どんな気持ちになる）</span><input type="text" data-key="feel" placeholder="例：くやしくて、もう1回やりたくなる" /></label>
+        </div>
+        <p class="preview" id="pitch" aria-live="polite"></p>
+      </section>
+
+      <section id="mvp" data-nav="② MVP" data-need="core,later">
+        <div class="head">
+          <h2>② 最初に作るものを1つに絞る</h2>
+          <p class="goal">全部書き出してから、「それがないと、届けたい体験が成り立たない？」で絞ります。</p>
+          <p class="ref"><a target="lesson09-lecture" href="index.html#mvp">講義のスライドを見返す</a></p>
+        </div>
+
+        <label class="field"><span>やりたいことを全部</span><small>まずは絞らずに書き出します。<span data-track="wip">すでに作った機能も書きましょう。</span></small><textarea data-key="wishes"></textarea></label>
+        <label class="field"><span>MVP：最初に作るもの</span><small>始めから終わりまで使えるように、1つの流れとして書きます。</small><textarea data-key="core" placeholder="例：スタートを押す → 1ステージ遊ぶ → スコアが出る"></textarea></label>
+        <label class="field"><span>後回しリスト</span><small>捨てるのではなく、順番を後にするだけです。</small><textarea data-key="later"></textarea></label>
+
+        <div class="ai">
+          <div class="ai-head"><h4>AI に頼む：削る役になってもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>あなたは、プロダクトを小さく絞るのが得意な相談相手です。私の MVP を見直してください。まだコードは書かないでください。
+
+プロダクト：{{pitch}}
+やりたいこと：{{wishes}}
+MVP の案：{{core}}
+後回しの案：{{later}}
+
+- MVP の各機能について「それがないと、届けたい体験が成り立たないか」を判定し、理由を1行で書いてください。
+- もっと小さくできるなら、案を1つ出してください。
+- 反対に、これだけでは体験が成り立たない場合は、足りないものを教えてください。
+- 私はプログラミング初心者で、1月15日に発表します。難しくて時間がかかりそうなところも教えてください。</pre>
+        </div>
+      </section>
+
+      <section id="spec" data-nav="③ 仕様" data-need="behavior,trouble,done">
+        <div class="head">
+          <h2>③ どう動けば正解かを決める</h2>
+          <p class="goal">MVP のうち、いちばん大事な動きについて書きます。</p>
+          <p class="ref"><a target="lesson09-lecture" href="index.html#spec">講義のスライドを見返す</a></p>
+        </div>
+
+        <p data-track="wip">今のプロダクトと違っていたら、それが次に直すところです。</p>
+        <label class="field"><span>何をすると、どうなる</span><textarea data-key="behavior" placeholder="〜すると、〜になる"></textarea></label>
+        <label class="field"><span>うまくいかないとき、どうする</span><textarea data-key="trouble" placeholder="〜のときは、〜する"></textarea></label>
+        <label class="field"><span>何ができたら完成</span><small>自分や友達が、その場で確かめられる形で書きます。これがテストになります。</small><textarea data-key="done" placeholder="〜から〜まで通しでできる"></textarea></label>
+
+        <div class="ai">
+          <div class="ai-head"><h4>AI に頼む：仕様の抜けを見つけてもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>次の仕様を読んで、抜けやあいまいなところを見つけてください。まだコードは書かないでください。
+
+プロダクト：{{pitch}}
+MVP：{{core}}
+何をすると、どうなる：{{behavior}}
+うまくいかないとき：{{trouble}}
+何ができたら完成：{{done}}
+
+- 作り始める前に決めておくべきことを、大事な順に3つまで質問してください。
+- それぞれ、選択肢を2つか3つ付けてください。決めるのは私です。
+- MVP に入っていない機能は増やさないでください。</pre>
+        </div>
+        <div class="ai">
+          <div class="ai-head"><h4>余裕がある人へ。AI に頼む：仕様からテストを考えてもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>次の仕様を確かめるテストを考えてください。まだコードは書かないでください。
+
+何をすると、どうなる：{{behavior}}
+うまくいかないとき：{{trouble}}
+何ができたら完成：{{done}}
+
+- 手で確かめる手順を、「やること」と「期待する結果」の表で5つまで書いてください。
+- うまくいかない場合の確認も、必ず入れてください。
+- 自動テストにするなら最初にどれがよいか、1つだけ選んで理由を教えてください。ユニットテスト、結合テスト、E2E テストのどれに当たるかも書いてください。</pre>
+        </div>
+      </section>
+
+      <section id="architecture" data-nav="④ アーキテクチャ" data-need="flow,why,speech">
+        <div class="head">
+          <h2>④ プロダクトの仕組みを図にする</h2>
+          <p class="goal">使う部品を選ぶと、構成図が自動でできます。</p>
+          <p class="ref"><a target="lesson09-lecture" href="index.html#architecture">講義のスライドを見返す</a></p>
+        </div>
+
+        <div class="ai" data-track="new">
+          <div class="ai-head"><h4>AI に頼む：いちばん簡単な構成を提案してもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>次のプロダクトを作るための、いちばん簡単な構成を提案してください。まだコードは書かないでください。
+
+プロダクト：{{pitch}}
+MVP：{{core}}
+仕様：{{behavior}}
+
+- 部品は「画面、ブラウザ内の保存、サーバー、DB、ログイン、外部 API」から、必要なものだけを選んでください。
+- 選んだ部品と、選ばなかった部品の理由を、初心者にも分かる言葉で1行ずつ書いてください。
+- 使う人が操作してから結果が出るまで、データがどう流れるかを順番に説明してください。</pre>
+        </div>
+        <div class="ai" data-track="wip">
+          <div class="ai-head"><h4>AI に頼む：今の構成を読み取ってもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>このプロジェクトのコードを読んで、今の構成を説明してください。コードは変更しないでください。
+
+- 「画面、ブラウザ内の保存、サーバー、DB、ログイン、外部 API」のうち、実際に使っているものを挙げ、それぞれ根拠になるファイル名を書いてください。
+- 主な操作を1つ選び、操作してから結果が出るまでのデータの流れを順番に説明してください。
+- 使っていないのに残っている部品や、MVP には不要な部品があれば教えてください。
+
+MVP：{{core}}</pre>
+        </div>
+
+        <h4>使う部品を選ぶ</h4>
+        <div id="parts"></div>
+        <div class="arch" id="arch-mine" role="img"></div>
+        <label class="field"><span>データの流れ</span><small>操作を1つ選び、結果が出るまでを順番に書きます。</small><textarea data-key="flow" placeholder="例：キーを押す → 画面がブロックを動かす → 終わったらスコアをブラウザに保存する"></textarea></label>
+        <label class="field"><span>なぜ、この構成にした？</span><small>「使わなかった理由」でも構いません。</small><textarea data-key="why" placeholder="例：1人で遊ぶゲームなので、DB は使わなかった"></textarea></label>
+        <label class="field"><span>1分で説明する文</span><small>何を使ったか、データがどう流れるか、なぜ選んだか。自分の言葉で書き、小声で読んでみましょう。</small><textarea data-key="speech"></textarea></label>
+
+        <div class="ai">
+          <div class="ai-head"><h4>AI に頼む：聞き手になって質問してもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>あなたは発表会の聞き手です。次の説明を聞いたつもりで質問してください。
+
+プロダクト：{{pitch}}
+使った部品：{{parts}}
+アーキテクチャの説明：{{speech}}
+この構成にした理由：{{why}}
+
+- 分かりにくかった言葉があれば、2つまで教えてください。
+- 発表会で聞かれそうな質問を3つ、1問ずつ出してください。
+- 私が答えるまで待ってから、よかった点と、足すとよい点を1つずつ教えてください。答えの文章は代わりに書かないでください。</pre>
+        </div>
+        <label class="field"><span>聞かれそうな質問と、自分の答え</span><small>次回の質問タイムの準備になります。</small><textarea data-key="qa"></textarea></label>
+      </section>
+
+      <section id="build" data-nav="⑤ 制作" data-need="made,care">
+        <div class="head">
+          <h2>⑤ 仕様を1つ動かす</h2>
+          <p class="goal">依頼文を AI に渡して、1つずつ作ります。動いたらコミットしましょう。</p>
+          <p class="ref"><a target="lesson09-lecture" href="index.html#build">講義資料で進め方と、詰まったときの対処を見る</a></p>
+        </div>
+
+        <div class="ai">
+          <div class="ai-head"><h4>AI に頼む：仕様を渡して作ってもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>次の仕様のプロダクトを、一緒に作ってください。
+
+プロダクト：{{pitch}}
+MVP：{{core}}
+何をすると、どうなる：{{behavior}}
+うまくいかないとき：{{trouble}}
+何ができたら完成：{{done}}
+使う部品：{{parts}}
+今は作らないもの：{{later}}
+
+進め方
+- 今あるファイルがあれば、先に読んでください。
+- 最初に、小さく分けた作る順番を見せてください。私が OK と言ってから、1つ目だけを作ってください。
+- 1つ作るたびに、変えたところ、動かし方、仕様どおりかを手で確かめる手順を初心者向けに説明して、止まってください。
+- API キーやパスワードを、コードに直接書かないでください。
+- 使う人が入力した文字は、コードとして動かないように文字として表示してください。</pre>
+        </div>
+
+        <label class="field"><span>今日できたこと</span><textarea data-key="made"></textarea></label>
+        <label class="field"><span>気をつけた点、工夫した点</span><small>AI の案を選ばなかったこと、直したこと、安全のために考えたことも工夫です。制作中に気づいたら書き足しましょう。</small><textarea data-key="care"></textarea></label>
+      </section>
+
+      <section id="plan" data-nav="⑥ 計画と発表メモ" data-need="todo1,todo2,todo3,future">
+        <div class="head">
+          <h2>⑥ 次回までの計画</h2>
+          <p class="goal">冬休みにやることを決めて、発表メモを保存します。困ったら Slack で聞いてください。</p>
+          <p class="ref"><a target="lesson09-lecture" href="index.html#plan">講義のスライドを見返す</a></p>
+        </div>
+
+        <label class="field"><span>1/5 までにやること</span><input type="text" data-key="todo1" /></label>
+        <label class="field"><span>1/12 までにやること</span><input type="text" data-key="todo2" /></label>
+        <label class="field"><span>1/14 までにやること</span><input type="text" data-key="todo3" /></label>
+        <label class="field"><span>次回までには、やらないこと</span><small>時間が足りなくなる前に決めておきます。</small><input type="text" data-key="wont" /></label>
+        <label class="field"><span>デモで見せる順番</span><textarea data-key="demo" placeholder="例：タイトル画面 → 1回遊ぶ → スコアが残ることを見せる"></textarea></label>
+        <label class="field"><span>今後の課題と発展</span><small>後回しリストから、次に作りたいものを選びましょう。</small><textarea data-key="future"></textarea></label>
+        <label class="field"><span>見せ方の予定</span>
+          <select data-key="publish">
+            <option value="">まだ決めていない</option>
+            <option>公開して、みんなに触ってもらう</option>
+            <option>画面共有で見せる</option>
+          </select>
+        </label>
+
+        <h3>発表メモ</h3>
+        <p>これまでの入力が、発表の順番に並びます。<strong>帰る前に必ずダウンロードして、Slack に送ってください。</strong></p>
+        <p>書けたところまでで大丈夫です。送る前に、本名や連絡先、パスワードなどが入っていないか見直しましょう。</p>
+        <div class="actions">
+          <button type="button" class="primary" id="memo-download">発表メモをダウンロード</button>
+          <button type="button" id="memo-copy">コピー</button>
+        </div>
+        <pre class="memo" id="memo" tabindex="0" aria-label="発表メモ"></pre>
+      </section>
+
+      <section id="publish" data-nav="付録：公開">
+        <div class="head">
+          <h2>付録：プロダクトを公開する</h2>
+          <p class="goal">公開は、できる範囲で大丈夫です。</p>
+          <p class="ref"><a target="lesson09-lecture" href="index.html#publish">講義のスライドを見返す</a></p>
+        </div>
+
+        <h3>始める前に</h3>
+        <ul>
+          <li>Cloudflare のアカウントを作る前に、年齢などの利用条件を確認してください。</li>
+          <li>無料プランで始められます。支払い情報の登録や有料プランを求められたら、先に進まず Slack で相談してください。</li>
+          <li>第4回で GitHub Pages に公開したページを育てている人は、そのままで構いません。</li>
+        </ul>
+
+        <h3>画面だけのプロダクト</h3>
+        <ol>
+          <li><a href="https://dash.cloudflare.com/sign-up">Cloudflare のページ</a>で登録します。</li>
+          <li>公開するファイルだけを public フォルダに入れます。最初に開くページの名前は index.html にします。.env やメモは入れないでください。</li>
+          <li>下の「公開前の確認」を済ませます。</li>
+          <li>プロダクトのフォルダで、次のコマンドを1行ずつ実行します。</li>
+        </ol>
+        <pre class="cmd">npm install --global cf
+cf auth login
+cf deploy ./public</pre>
+        <p>表示された URL を、スマホなど別の端末で開いて確かめます。直したときは、最後の1行をもう一度実行すると更新されます。</p>
+
+        <h3>サーバーや DB も使うプロダクト</h3>
+        <p>第6回の Express と SQLite のアプリは、そのままでは動かないので、書き換えが必要です。</p>
+        <div class="ai">
+          <div class="ai-head"><h4>AI に頼む：Cloudflare で公開できる形にしてもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>このプロダクトを Cloudflare Workers と D1 で公開できる形にしたいです。
+
+プロダクト：{{pitch}}
+使っている部品：{{parts}}
+
+- 最初に今のコードを読み、変える必要があるところと手順を説明してください。私が OK と言うまで変更しないでください。
+- Cloudflare の公式コマンド cf（https://developers.cloudflare.com/cf/）を使ってください。使い方は記憶に頼らず、公式の資料か cf --help で確認してください。
+- 無料プランの範囲で作ってください。有料の機能や支払い情報が必要になる場合は、止まって教えてください。
+- まず自分の PC で cf dev を使って動かし、確認できてから公開の手順に進んでください。
+- cf deploy は、公開前の確認が終わってから私が実行します。</pre>
+        </div>
+
+        <h3>公開前の確認</h3>
+        <label class="check"><input type="checkbox" data-key="safe1" /><span><strong>秘密のキーが入っていない。</strong>API キーやパスワードが、画面のコードにも、公開するフォルダにも、Git の履歴にもない。</span></label>
+        <label class="check"><input type="checkbox" data-key="safe2" /><span><strong>個人情報が載っていない。</strong>本名、学校名、顔写真、連絡先などが、画面にもサンプルデータにもない。</span></label>
+        <label class="check"><input type="checkbox" data-key="safe3" /><span><strong>他人のデータを勝手に見たり変えたりできない。</strong>ボタンを隠すだけでなく、サーバー側でも「この人がしてよい操作か」を確かめている。</span></label>
+
+        <div class="ai">
+          <div class="ai-head"><h4>AI に頼む：公開前に確認してもらう</h4><button type="button" data-peek aria-expanded="false">中身を見る</button><button type="button" class="primary" data-copy>コピー</button></div>
+          <pre data-prompt hidden>このプロダクトを公開する前に、安全面を確認してください。まずコードは変更しないでください。
+
+使っている部品：{{parts}}
+
+- API キーやパスワードが、コードや Git の履歴に入っていないか
+- 個人情報が、画面やサンプルデータに入っていないか
+- 他人のデータを、勝手に見たり変えたり消したりできないか
+- 入力された文字が、コードとして動いてしまわないか
+
+問題があれば、場所、理由、直し方、直した後の確認方法を初心者向けに説明してください。見つけた秘密の値そのものは表示しないでください。確認できなかったことも教えてください。</pre>
+        </div>
+        <p class="note">AI の「問題なし」は、安全の保証ではありません。迷ったら公開せずに、Slack で相談してください。</p>
+        <p><button type="button" id="reset">このブラウザの入力をすべて消す</button></p>
+      </section>
+      <div class="steps">
+        <button type="button" id="prev">前の項目</button>
+        <button type="button" class="primary" id="next">次の項目</button>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    "use strict";
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+    const STORAGE_KEY = "lesson09-project-planning";
+    const EMPTY = "（まだ書いていません）";
+
+    const PARTS = [
+      { key: "local", name: "ブラウザ内の保存", hint: "例：ハイスコアを覚える" },
+      { key: "server", name: "サーバー", hint: "例：投稿を受け取って確認する" },
+      { key: "db", name: "DB", hint: "例：全員の投稿を残す" },
+      { key: "login", name: "ログイン", hint: "例：本人の記録だけ見せる" },
+      { key: "api", name: "外部 API", hint: "例：天気を教えてもらう" },
+    ];
+
+    /* ---------- 保存 ---------- */
+    let state = { track: "new" };
+    try {
+      state = { ...state, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") };
+    } catch (error) {
+      console.warn("Could not load saved input", error);
+    }
+    function save() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (error) {
+        console.warn("Could not save input", error);
+      }
+    }
+    const val = (key) => String(state[key] ?? "").trim();
+
+    /* ---------- 構成図の部品の入力欄 ---------- */
+    function addPartInput(key, name, hint, always) {
+      const row = document.createElement("div");
+      row.className = "two";
+      const label = document.createElement("label");
+      label.className = "check";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      const text = document.createElement("span");
+      text.textContent = always ? `${name}（いつも使う）` : name;
+      if (always) { box.checked = true; box.disabled = true; } else { box.dataset.key = `part_${key}`; }
+      label.append(box, text);
+      const role = document.createElement("input");
+      role.type = "text";
+      role.dataset.key = `role_${key}`;
+      role.placeholder = hint;
+      role.setAttribute("aria-label", `${name}の役割`);
+      role.style.marginBottom = "8px";
+      row.append(label, role);
+      $("#parts").append(row);
+    }
+    addPartInput("screen", "画面", "例：ゲームを表示して、キー操作を受け取る", true);
+    PARTS.forEach((part) => addPartInput(part.key, part.name, part.hint, false));
+
+    /* ---------- 構成図 ---------- */
+    function renderArch(target, use, roles) {
+      const node = (key, name, store) => {
+        const el = document.createElement("div");
+        el.className = `arch-node${store ? " store" : ""}`;
+        const title = document.createElement("b");
+        title.textContent = name;
+        el.append(title);
+        if (roles[key]) {
+          const role = document.createElement("span");
+          role.textContent = roles[key];
+          el.append(role);
+        }
+        return el;
+      };
+      const columns = [[node("screen", "画面", false)]];
+      if (use.local) columns[0].push(node("local", "ブラウザ内の保存", true));
+      if (use.server) columns.push([node("server", "サーバー", false)]);
+      const services = PARTS.filter((p) => ["db", "login", "api"].includes(p.key) && use[p.key]);
+      if (services.length) columns.push(services.map((p) => node(p.key, p.name, p.key === "db")));
+
+      target.replaceChildren();
+      columns.forEach((nodes, index) => {
+        if (index) {
+          const arrow = document.createElement("div");
+          arrow.className = "arch-arrow";
+          arrow.textContent = "⇄";
+          target.append(arrow);
+        }
+        const column = document.createElement("div");
+        column.className = "arch-col";
+        column.append(...nodes);
+        target.append(column);
+      });
+      const names = ["画面", ...PARTS.filter((p) => use[p.key]).map((p) => p.name)];
+      target.setAttribute("aria-label", `構成図。使う部品：${names.join("、")}`);
+    }
+
+    /* ---------- 入力から作る文章 ---------- */
+    function pitch() {
+      if (!["who", "when", "what", "feel"].some(val)) return "";
+      const when = val("when") ? `${val("when")}に、` : "";
+      return `${val("who") || "（誰）"}が、${when}${val("what") || "（何をする）"}。すると、${val("feel") || "（どうなる）"}。`;
+    }
+    function partsText() {
+      const line = (key, name) => (val(`role_${key}`) ? `${name}（${val(`role_${key}`)}）` : name);
+      return [line("screen", "画面"), ...PARTS.filter((p) => state[`part_${p.key}`]).map((p) => line(p.key, p.name))].join("、");
+    }
+    function lookup(key) {
+      if (key === "pitch") return [val("title") && `「${val("title")}」`, pitch()].filter(Boolean).join(" ");
+      if (key === "parts") return partsText();
+      return val(key);
+    }
+    function memo() {
+      const text = (key) => lookup(key) || EMPTY;
+      return [
+        `# ${val("title") || "プロダクト名（未定）"}`,
+        "",
+        "第10回 1/15：発表5分 + 質問3分",
+        "",
+        "## 1. 誰に向けた、どんなプロダクトか（45秒）", "", pitch() || EMPTY,
+        "",
+        "## 2. デモ（2分）", "", text("demo"), "", `見せ方：${val("publish") || "まだ決めていない"}`,
+        "",
+        "## 3. アーキテクチャ（1分）", "",
+        `使った部品：${partsText()}`, "",
+        `データの流れ：${text("flow")}`, "",
+        `選んだ理由：${text("why")}`, "",
+        "説明する文：", "", text("speech"),
+        "",
+        "## 4. 気をつけた点、工夫した点（45秒）", "", text("care"),
+        "",
+        "## 5. 今後の課題と発展（30秒）", "", text("future"),
+        "",
+        "## 質問への準備", "", text("qa"),
+        "",
+        "---",
+        "",
+        "# 制作メモ",
+        "",
+        "## MVP", "", text("core"),
+        "",
+        "## 後回しリスト", "", text("later"),
+        "",
+        "## 仕様", "",
+        `何をすると、どうなる：${text("behavior")}`, "",
+        `うまくいかないとき：${text("trouble")}`, "",
+        `何ができたら完成：${text("done")}`,
+        "",
+        "## 今日できたこと", "", text("made"),
+        "",
+        "## 次回までの計画", "",
+        `- 1/5 まで：${text("todo1")}`,
+        `- 1/12 まで：${text("todo2")}`,
+        `- 1/14 まで：${text("todo3")}`,
+        `- やらないこと：${text("wont")}`,
+        "",
+        "## アイデアのメモ", "", text("ideas"),
+        "",
+        "## やりたいこと", "", text("wishes"),
+        "",
+      ].join("\n");
+    }
+
+    /* ---------- 画面の更新 ---------- */
+    const prompts = $$("[data-prompt]").map((el) => ({ el, template: el.textContent }));
+    const sections = $$("main > section");
+    sections.forEach((section) => {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = `#${section.id}`;
+      const name = document.createElement("span");
+      name.textContent = section.dataset.nav;
+      const filled = document.createElement("span");
+      filled.className = "filled";
+      link.append(name, filled);
+      item.append(link);
+      $("#nav").append(item);
+    });
+    const links = $$("#nav a");
+
+    function render() {
+      $$("[data-track]").forEach((el) => { el.hidden = el.dataset.track !== state.track; });
+      $("#pitch").textContent = pitch() || "4つの欄を埋めると、ここに紹介文ができます。";
+      prompts.forEach(({ el, template }) => {
+        el.textContent = template.replace(/\{\{(\w+)\}\}/g, (_, key) => lookup(key) || EMPTY);
+      });
+      const use = Object.fromEntries(PARTS.map((p) => [p.key, Boolean(state[`part_${p.key}`])]));
+      const roles = Object.fromEntries(["screen", ...PARTS.map((p) => p.key)].map((key) => [key, val(`role_${key}`)]));
+      renderArch($("#arch-mine"), use, roles);
+      $("#memo").textContent = memo();
+      sections.forEach((section, index) => {
+        const need = section.dataset.need?.split(",");
+        $(".filled", links[index]).textContent = need && need.every(val) ? "記入済" : "";
+      });
+    }
+
+    function loadInputs() {
+      $$("[data-key]").forEach((el) => {
+        if (el.type === "checkbox") el.checked = Boolean(state[el.dataset.key]);
+        else el.value = state[el.dataset.key] ?? "";
+      });
+      $$("[name=track]").forEach((el) => { el.checked = el.value === state.track; });
+    }
+
+    document.addEventListener("input", (event) => {
+      const el = event.target;
+      if (el.name === "track") state.track = el.value;
+      else if (el.dataset.key) state[el.dataset.key] = el.type === "checkbox" ? el.checked : el.value;
+      else return;
+      save();
+      render();
+    });
+
+    /* ---------- コピーとダウンロード ---------- */
+    async function copyText(text, button) {
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch {
+        // file:// で開いた場合など、Clipboard API が使えない環境のための代替
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.cssText = "position:fixed;top:0;opacity:0";
+        document.body.append(area);
+        area.select();
+        ok = document.execCommand("copy");
+        area.remove();
+        button.focus({ preventScroll: true });
+      }
+      button.textContent = ok ? "コピーしました" : "コピーできません。文を選択してください";
+      clearTimeout(button.resetId);
+      button.resetId = setTimeout(() => { button.textContent = "コピー"; }, 2000);
+    }
+    $$("[data-copy]").forEach((button) => {
+      button.addEventListener("click", () => copyText($("pre", button.closest(".ai")).textContent, button));
+    });
+    $("#memo-copy").addEventListener("click", (event) => copyText(memo(), event.currentTarget));
+    $("#memo-download").addEventListener("click", () => {
+      const url = URL.createObjectURL(new Blob([memo()], { type: "text/markdown;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "presentation-memo.md";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    $("#reset").addEventListener("click", () => {
+      if (!confirm("入力した内容をすべて消します。元に戻せません。発表メモはダウンロードしましたか？")) return;
+      state = { track: "new" };
+      save();
+      loadInputs();
+      render();
+    });
+
+    $$("[data-peek]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const text = $("pre", button.closest(".ai"));
+        text.hidden = !text.hidden;
+        button.setAttribute("aria-expanded", String(!text.hidden));
+        button.textContent = text.hidden ? "中身を見る" : "閉じる";
+      });
+    });
+
+    /* ---------- 1項目ずつ表示する ---------- */
+    let current = 0;
+    function showSection() {
+      current = Math.max(0, sections.findIndex((section) => `#${section.id}` === location.hash));
+      sections.forEach((section, i) => section.classList.toggle("current", i === current));
+      links.forEach((link, i) => (i === current ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current")));
+      $("#prev").disabled = current === 0;
+      $("#next").disabled = current === sections.length - 1;
+      scrollTo({ top: 0, behavior: "instant" });
+    }
+    $("#prev").addEventListener("click", () => { location.hash = sections[current - 1].id; });
+    $("#next").addEventListener("click", () => { location.hash = sections[current + 1].id; });
+    addEventListener("hashchange", showSection);
+
+    /* ---------- 配色 ---------- */
+    const THEME_KEY = "lesson09-theme";
+    function setTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      $("#theme").textContent = theme === "dark" ? "ライト表示" : "ダーク表示";
+    }
+    setTheme(document.documentElement.dataset.theme);
+    $("#theme").addEventListener("click", () => {
+      const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      setTheme(theme);
+      try { localStorage.setItem(THEME_KEY, theme); } catch (error) { console.warn("Could not save theme", error); }
+    });
+
+    loadInputs();
+    render();
+    showSection();
+  </script>
+</body>
+</html>
