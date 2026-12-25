@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第9回｜プロダクトの設計図をつくろう</title>
+  <script>
+    // 読み込み時のちらつきを避けるため、描画の前に配色を決める
+    (() => {
+      let saved = null;
+      try { saved = localStorage.getItem("lesson09-theme"); } catch { /* 保存できない環境では端末の設定に従う */ }
+      document.documentElement.dataset.theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #e9eef5; --paper: #ffffff; --soft: #eef2f8; --ink: #17233c; --muted: #55617a; --line: #c5cfde;
+      --bar: #17233c; --yellow: #f2b705; --on-yellow: #17233c; --ok: #0f7a4d; --err: #b42318;
+      --c: #17233c; --solid: #17233c;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b1120; --paper: #141d31; --soft: #202c46; --ink: #eaf0fa; --muted: #aab6cc; --line: #3a4865;
+      --bar: #070c17; --yellow: #e9b41d; --ok: #5fd3a0; --err: #ff9b8f;
+      --c: #eaf0fa; --solid: #2a3a5e;
+    }
+    /* 章の色。--c は文字や線、--solid は塗り（白い文字を載せる） */
+    [data-ch="experience"] { --c: #c2410c; --solid: #b93c0a; }
+    [data-ch="mvp"] { --c: #0f7a4d; --solid: #0f7048; }
+    [data-ch="spec"] { --c: #7139bd; --solid: #6a35b3; }
+    [data-ch="architecture"] { --c: #1d4ed8; --solid: #1d4ed8; }
+    [data-ch="build"] { --c: #b4235a; --solid: #ab2155; }
+    [data-ch="plan"] { --c: #0b6b7d; --solid: #0b6b7d; }
+    [data-theme="dark"] [data-ch="experience"] { --c: #ff9d66; }
+    [data-theme="dark"] [data-ch="mvp"] { --c: #5fd3a0; }
+    [data-theme="dark"] [data-ch="spec"] { --c: #c3a0f5; }
+    [data-theme="dark"] [data-ch="architecture"] { --c: #8fb4ff; }
+    [data-theme="dark"] [data-ch="build"] { --c: #ff94b8; }
+    [data-theme="dark"] [data-ch="plan"] { --c: #6fd0e0; }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; line-height: 1.6; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; }
+    button, select, input { font: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+
+    /* 操作バー */
+    .bar { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; background: var(--bar); color: #fff; font-size: 14px; }
+    .bar button, .bar select, .bar a { height: 30px; padding: 0 12px; border: 1px solid #5d6a86; border-radius: 6px; background: transparent; color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .bar a { display: inline-flex; align-items: center; text-decoration: none; }
+    .bar button:hover, .bar a:hover { border-color: #fff; }
+    .bar button:disabled { opacity: 0.4; }
+    .bar select option { color: #17233c; background: #fff; }
+    .bar .space { flex: 1; }
+    #count { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: center; }
+    #timer { display: flex; align-items: center; gap: 8px; }
+    #timer[hidden] { display: none; }
+    #timer b { font-size: 20px; font-variant-numeric: tabular-nums; }
+    #timer.done b { background: var(--yellow); color: var(--on-yellow); padding: 0 8px; border-radius: 4px; }
+
+    /* スライド。大きさは幅に比例するので、どの画面でも同じ配置になる */
+    .slide { position: relative; aspect-ratio: 16 / 9; container-type: inline-size; background: var(--paper); overflow: hidden; }
+    .in { text-spacing-trim: trim-start; height: 100%; font-size: 2.2cqw; line-height: 1.5; padding: 2.7em 2.6em 1.5em; display: flex; flex-direction: column; }
+    .ch { position: absolute; top: 1.1em; left: 3.61em; font-size: 0.72em; font-weight: 700; color: var(--c); }
+    .ch span { font-weight: 400; color: var(--muted); margin-left: 0.8em; font-variant-numeric: tabular-nums; }
+    .slide h2, .slide h1 { font-size: 1.85em; line-height: 1.35; font-weight: 800; text-wrap: balance; word-break: auto-phrase; }
+    .slide h1 { font-size: 2.7em; }
+    .body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.8em; }
+    .lead { font-size: 1.15em; }
+    /* 図のまとまりと、その下の文を離す */
+    .body > :is(.cards, .route, .loop, .five, .form, .sort, .six, .row) + p { margin-top: 1em; }
+    .body > .rides + p { margin-top: 0.4em; }
+    .small { font-size: 0.74em; color: var(--muted); }
+    em { font-style: normal; color: var(--c); }
+    .ic { width: 3.4em; height: 3.4em; flex: none; color: var(--c); }
+    svg .s, symbol .s { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    svg .f, symbol .f { fill: currentColor; }
+    symbol .p { fill: var(--paper); stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+    .big { font-size: 2.5em; font-weight: 800; line-height: 1.4; text-wrap: balance; word-break: auto-phrase; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.9em; }
+    .card { background: var(--soft); border-radius: 0.6em; padding: 1em; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.35em; }
+    .card b { font-size: 1.2em; line-height: 1.35; }
+    .card p { font-size: 0.82em; }
+    .row { display: flex; align-items: center; justify-content: center; gap: 1em; }
+    .arrow { font-size: 1.8em; font-weight: 800; color: var(--c); flex: none; }
+
+    /* 「次へ」で順番に出す */
+    [data-step] { transition: opacity 0.25s; }
+    [data-step]:not(.on) { opacity: 0; visibility: hidden; }
+    .flip { border: 0.12em solid var(--line); border-radius: 0.6em; background: var(--soft); color: var(--ink); padding: 0.8em; text-align: center; position: relative; }
+    .flip:hover { border-color: var(--c); }
+    .flip .ans { display: block; font-weight: 800; color: var(--c); }
+    .flip:not(.on) .ans { visibility: hidden; }
+    .flip:not(.on)::after { content: "?"; position: absolute; left: 0; right: 0; bottom: 0.35em; font-size: 1.4em; font-weight: 800; color: var(--muted); }
+    .flip.on { border-color: var(--c); }
+
+    /* ワーク */
+    .work .slide { background: var(--solid); color: #fff; }
+    .work .ch, .work .ch span { color: #fff; }
+    .work .in { display: grid; grid-template-columns: 1fr 13.5em; gap: 0 1.8em; align-items: center; }
+    .work h2 { margin-bottom: 0.6em; }
+    .todo li { display: flex; gap: 0.7em; align-items: flex-start; font-size: 1.12em; margin-bottom: 0.55em; line-height: 1.45; }
+    .todo i { font-style: normal; font-weight: 800; flex: none; width: 1.7em; height: 1.7em; line-height: 1.7em; border-radius: 50%; background: #fff; color: var(--solid); text-align: center; font-size: 0.85em; }
+    .goal { margin-top: 0.8em; padding-top: 0.6em; border-top: 0.08em solid #ffffff80; font-size: 0.9em; }
+    .open { background: #fff; color: var(--solid); font-weight: 700; text-decoration: none; border-radius: 2em; padding: 0 1.2em; }
+    .goal a { font-weight: 700; }
+    .clock { text-align: center; }
+    .clock output { display: block; font-size: 3.8em; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .clock.done output { font-size: 2.6em; line-height: 1.754; color: #ffe08a; }
+    .clock button { font-size: 0.9em; font-weight: 700; padding: 0.4em 1.6em; border: 0; border-radius: 2em; background: #fff; color: var(--solid); }
+
+    /* 発表5分の帯 */
+    .five { display: flex; height: 6.4em; border-radius: 0.6em; overflow: hidden; color: #fff; }
+    .five div { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; line-height: 1.35; border-right: 0.12em solid var(--paper); }
+    .five div:last-child { border: 0; }
+    .five b { font-size: 0.95em; white-space: nowrap; }
+    .five span { font-size: 0.74em; }
+
+    /* 今日のルート */
+    .route { display: grid; grid-template-columns: repeat(6, 1fr); position: relative; }
+    .route::before { content: ""; position: absolute; left: 8%; right: 8%; top: 1.75em; border-top: 0.2em dashed var(--line); }
+    .route li { position: relative; text-align: center; font-weight: 700; }
+    .route i { display: block; width: 2em; height: 2em; line-height: 2em; font-size: 1.8em; font-style: normal; border-radius: 50%; margin: 0 auto 0.4em; background: var(--solid); color: #fff; box-shadow: 0 0 0 0.2em var(--paper); }
+    .route small { display: block; font-size: 0.7em; font-weight: 400; color: var(--muted); }
+
+    /* みんな / 1人 */
+    .crowd { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.2em; width: 13em; color: var(--line); }
+    .crowd svg { width: 100%; height: 2em; }
+
+    /* 文の型 */
+    .form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em; }
+    .form div { border-radius: 0.6em; background: var(--soft); padding: 0.7em 0.65em 1em; min-height: 6.6em; }
+    .form small { display: block; font-size: 0.78em; font-weight: 700; color: var(--c); }
+    .form b { display: block; font-size: 1em; line-height: 1.5; margin-top: 0.3em; }
+    .pick { display: flex; gap: 0.6em; }
+    .pick button { font-size: 0.8em; font-weight: 700; padding: 0.35em 1.2em; border-radius: 2em; border: 0.12em solid var(--c); background: transparent; color: var(--c); }
+    .pick button[aria-pressed="true"] { background: var(--solid); border-color: var(--solid); color: #fff; }
+
+    /* 乗り物 */
+    .rides { display: grid; grid-template-columns: repeat(4, 1fr); border: 0.12em solid var(--line); border-radius: 0.6em; padding: 0.5em 0.6em; text-align: center; }
+    .rides.good { border-color: var(--ok); }
+    .rides li { position: relative; font-size: 0.86em; line-height: 1.35; }
+    .rides li + li::before { content: "→"; position: absolute; left: -0.5em; top: 1.2em; font-size: 1.3em; font-weight: 800; color: var(--muted); }
+    .rides svg { display: block; width: 100%; height: 3.8em; }
+    .rides span { display: block; font-size: 0.88em; color: var(--muted); }
+    .rides.good span { color: var(--ok); font-weight: 700; }
+    .badge { background: var(--yellow); color: var(--on-yellow); font-size: 0.8em; font-weight: 800; padding: 0.05em 0.6em; border-radius: 0.3em; }
+    .choice { flex: 1; max-width: 15em; }
+    .choice svg { display: block; width: 100%; height: 7em; }
+    .choice.limit { max-width: 18em; }
+    .choice.limit svg { height: 4.4em; margin: 0.4em 0; }
+    .choice .ans { font-size: 1.15em; min-height: 1.6em; }
+
+    /* 仕分け */
+    .sort { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6em; }
+    .sort .flip { min-height: 5.4em; display: flex; flex-direction: column; justify-content: space-between; align-items: center; line-height: 1.4; }
+    .sort .flip b { font-size: 0.95em; }
+    .sort .ans { font-size: 1.05em; }
+    .sort .later .ans { color: var(--muted); }
+    .sort .now.on { background: var(--solid); border-color: var(--solid); color: #fff; }
+    .sort .now.on .ans { color: #fff; }
+
+    .bubble { background: var(--soft); border-radius: 0.8em; padding: 0.8em 1.1em; font-weight: 700; position: relative; }
+    .scene { width: 100%; height: 6em; color: var(--ink); }
+
+    /* ボードと自動テスト */
+    .lab { display: grid; grid-template-columns: 1fr 1.35fr; gap: 1.2em; align-items: start; }
+    .rules li { font-size: 0.86em; padding: 0.45em 0.7em; margin-bottom: 0.45em; border-left: 0.3em solid var(--c); background: var(--soft); }
+    .results { min-height: 6.6em; }
+    .results li { font-size: 0.78em; line-height: 1.6; }
+    .results .wait { color: var(--muted); }
+    .results .doing { font-weight: 700; }
+    .results .doing b { color: var(--c); }
+    .now { min-height: 1.5em; font-size: 1.1em; font-weight: 700; color: var(--c); }
+    #spec-demo .hot { outline: 0.18em solid var(--yellow); outline-offset: 0.12em; border-radius: 0.3em; }
+    #spec-demo .msg.hot, #spec-demo .posts .hot { outline-offset: -0.18em; padding-left: 0.5em; }
+    .results .pass b { color: var(--ok); }
+    .results .fail b { color: var(--err); }
+    .board { border: 0.12em solid var(--line); border-radius: 0.6em; padding: 0.7em 0.8em; }
+    .board form { display: flex; gap: 0.4em; }
+    .board input, .board select { font-size: 0.78em; padding: 0.4em 0.6em; border: 0.08em solid var(--muted); border-radius: 0.3em; background: var(--paper); color: var(--ink); min-width: 0; }
+    .board input { flex: 1; }
+    .board button, .run { font-size: 0.78em; font-weight: 700; padding: 0.4em 1em; border: 0; border-radius: 0.4em; background: var(--solid); color: #fff; }
+    .run:disabled { opacity: 0.55; }
+    .msg { font-size: 0.78em; font-weight: 700; min-height: 1.7em; color: var(--ok); }
+    .msg.err { color: var(--err); }
+    .posts { height: 6.4em; overflow: hidden; }
+    .posts li { font-size: 0.78em; border-top: 0.08em solid var(--line); padding: 0.35em 0; }
+    .posts b { margin-right: 0.6em; }
+    .break-it { display: inline-flex; gap: 0.4em; align-items: center; font-size: 0.78em; margin-left: 0.8em; }
+    .break-it input { width: 1.1em; height: 1.1em; }
+
+    /* データの流れ */
+    .net { position: relative; height: 12.6em; }
+    .node { position: absolute; transform: translate(-50%, -50%); width: 7.4em; text-align: center; background: var(--paper); border: 0.14em solid var(--c); border-radius: 0.6em; padding: 0.35em; font-size: 0.86em; font-weight: 700; line-height: 1.3; }
+    .node .ic { width: 2.5em; height: 2.5em; display: block; margin: 0 auto; }
+    .node.lit { background: var(--solid); color: #fff; }
+    .node.lit .ic { color: #fff; }
+    .node.lit symbol .p { fill: var(--solid); }
+    .net > svg { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--line); }
+    .packet { position: absolute; transform: translate(-50%, -50%); font-size: 0.8em; font-weight: 800; background: var(--yellow); color: var(--on-yellow); border-radius: 1em; padding: 0.15em 0.9em; opacity: 0; z-index: 2; white-space: nowrap; }
+    .cap { min-height: 1.6em; font-size: 1.1em; font-weight: 700; }
+
+    .six { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6em; }
+    .six li { display: flex; align-items: center; gap: 0.6em; background: var(--soft); border-radius: 0.6em; padding: 1em 0.6em; line-height: 1.35; white-space: nowrap; }
+    .six .ic { width: 2.5em; height: 2.5em; }
+    .six b { display: block; }
+    .six span { font-size: 0.78em; }
+    .case { display: grid; gap: 0.6em; }
+    .case .flip { display: grid; grid-template-columns: 1.15fr 1fr; align-items: center; text-align: left; padding: 0.75em 1.1em; min-height: 3.6em; }
+    .case .flip::after { left: 53.5%; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); }
+    .say li { display: grid; grid-template-columns: 8.4em 1fr; align-items: center; gap: 0.9em; padding: 0.6em 0; border-top: 0.08em solid var(--line); }
+    .say b { color: var(--c); }
+
+    .loop { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.6em; }
+    .loop li { position: relative; text-align: center; background: var(--soft); border-radius: 0.6em; padding: 0.9em 0.4em; }
+    .loop li + li::before { content: "→"; position: absolute; left: -1.15em; top: 32%; font-size: 1.2em; font-weight: 800; color: var(--c); }
+    .loop b { display: block; font-size: 1.15em; }
+    .loop span { font-size: 0.76em; }
+    .loop .ic { display: block; margin: 0 auto; }
+    .back { text-align: center; font-weight: 700; color: var(--c); }
+
+    .dates { display: grid; grid-template-columns: repeat(4, 1fr); position: relative; text-align: center; }
+    .dates::before { content: ""; position: absolute; left: 12%; right: 12%; top: 3.25em; border-top: 0.25em solid var(--c); }
+    .dates li { position: relative; }
+    .dates strong { display: block; font-size: 1.5em; line-height: 1.4; }
+    .dates i { display: block; width: 1.3em; height: 1.3em; border-radius: 50%; margin: 0.4em auto 0.7em; background: var(--paper); border: 0.28em solid var(--c); }
+    .dates li:last-child i { background: var(--yellow); }
+    .dates b { display: block; line-height: 1.35; }
+    .dates span { font-size: 0.78em; color: var(--muted); }
+
+    .cmd { background: #0d1526; color: #fff; border-radius: 0.5em; padding: 0.6em 0.9em; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 0.9em; }
+
+    /* 1枚ずつ表示する */
+    body { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: var(--paper); }
+    body.on-work { background: var(--solid); }
+    main { flex: 1; min-height: 0; display: grid; place-items: center; }
+    .bar { order: 2; flex: none; }
+    .page { display: none; }
+    .page.current { display: block; }
+    .slide { width: min(100vw, calc((100vh - 44px) * 16 / 9)); }
+
+    /* 講師用の一覧（notes.html）に埋め込むときの表示 */
+    body.preview .bar { display: none; }
+    body.preview .slide { width: 100vw; }
+
+    @media (max-width: 700px) {
+      #full, #theme, #timer { display: none; }
+      .bar { gap: 6px; padding: 0 8px; }
+      .bar button, .bar a { padding: 0 8px; }
+      .bar select { width: 72px; padding: 0 4px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <select id="jump" aria-label="章を選ぶ"></select>
+    <button type="button" id="prev">前へ</button>
+    <span id="count"></span>
+    <button type="button" id="next">次へ</button>
+    <span class="space"></span>
+    <div id="timer" hidden>
+      <span id="timer-label"></span><b id="timer-time" role="timer"></b>
+      <button type="button" id="timer-add">+1分</button>
+      <button type="button" id="timer-stop">終了</button>
+    </div>
+    <a target="lesson09-worksheet" href="worksheet.html">ワークシート</a>
+    <button type="button" id="full">全画面</button>
+    <button type="button" id="theme"></button>
+  </header>
+
+  <!-- 図の部品 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-screen" viewBox="0 0 64 64"><rect class="p" x="6" y="10" width="52" height="36" rx="4" /><path class="s" d="M24 56h16M32 46v10" /></symbol>
+    <symbol id="i-save" viewBox="0 0 64 64"><rect class="p" x="8" y="8" width="48" height="48" rx="5" /><path class="s" d="M20 8v14h24V8M18 56V34h28v22" /></symbol>
+    <symbol id="i-server" viewBox="0 0 64 64"><rect class="p" x="10" y="8" width="44" height="20" rx="4" /><rect class="p" x="10" y="36" width="44" height="20" rx="4" /><path class="s" d="M30 18h14M30 46h14" /><circle class="f" cx="20" cy="18" r="3" /><circle class="f" cx="20" cy="46" r="3" /></symbol>
+    <symbol id="i-db" viewBox="0 0 64 64"><path class="p" d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14" /><ellipse class="p" cx="32" cy="14" rx="20" ry="7" /><path class="s" d="M12 32c0 4 9 7 20 7s20-3 20-7" /></symbol>
+    <symbol id="i-key" viewBox="0 0 64 64"><circle class="p" cx="20" cy="32" r="12" /><path class="s" d="M32 32h25M47 32v9M57 32v7" /></symbol>
+    <symbol id="i-api" viewBox="0 0 64 64"><path class="p" d="M18 50h28a11 11 0 0 0 2-22A16 16 0 0 0 17 26a12 12 0 0 0 1 24z" /></symbol>
+    <symbol id="i-tool" viewBox="0 0 64 64"><path class="p" d="M41 9a14 14 0 0 0-14 19L10 45a6.5 6.5 0 0 0 9 9l17-17a14 14 0 0 0 19-15l-9 8-9-3-3-9z" /></symbol>
+    <symbol id="i-game" viewBox="0 0 64 64"><path class="p" d="M20 18h24a15 15 0 0 1 15 15c0 15-11 18-16 9H21C16 51 5 48 5 33a15 15 0 0 1 15-15z" /><path class="s" d="M20 25v12M14 31h12" /><circle class="f" cx="41" cy="28" r="3" /><circle class="f" cx="48" cy="34" r="3" /></symbol>
+    <symbol id="i-heart" viewBox="0 0 64 64"><path class="p" d="M32 55 10 33a12.500 12.500 0 0 1 22-15 12.500 12.500 0 0 1 22 15z" /></symbol>
+    <symbol id="i-person" viewBox="0 0 64 64"><circle class="f" cx="32" cy="18" r="11" /><path class="f" d="M10 58c0-15 9-25 22-25s22 10 22 25z" /></symbol>
+    <symbol id="i-flag" viewBox="0 0 64 64"><path class="p" d="M14 10h36l-8 11 8 11H14z" /><path class="s" d="M14 58V8" /></symbol>
+    <symbol id="i-chat" viewBox="0 0 64 64"><path class="p" d="M8 10h48v34H28L16 56V44H8z" /><path class="s" d="M18 22h28M18 32h18" /></symbol>
+    <symbol id="i-robot" viewBox="0 0 64 64"><rect class="p" x="11" y="20" width="42" height="34" rx="6" /><path class="s" d="M32 20V10M25 45h14" /><circle class="f" cx="32" cy="8" r="4" /><circle class="f" cx="24" cy="34" r="4" /><circle class="f" cx="40" cy="34" r="4" /></symbol>
+    <symbol id="i-gear" viewBox="0 0 64 64"><path class="s" d="M32 5v9M32 50v9M5 32h9M50 32h9M13 13l6 6M45 45l6 6M13 51l6-6M45 19l6-6" /><circle class="p" cx="32" cy="32" r="18" /><circle class="s" cx="32" cy="32" r="7" /></symbol>
+    <symbol id="i-warn" viewBox="0 0 64 64"><path class="p" d="M32 8 59 55H5z" /><path class="s" d="M32 25v14" /><circle class="f" cx="32" cy="47" r="2.500" /></symbol>
+    <symbol id="i-check" viewBox="0 0 64 64"><circle class="p" cx="32" cy="32" r="25" /><path class="s" d="M20 33l9 9 16-19" /></symbol>
+    <symbol id="i-play" viewBox="0 0 64 64"><circle class="p" cx="32" cy="32" r="25" /><path class="f" d="M26 20l20 12-20 12z" /></symbol>
+    <symbol id="i-touch" viewBox="0 0 64 64"><rect class="p" x="6" y="8" width="52" height="38" rx="4" /><path class="p" d="M30 24l22 20-10 1-5 10z" /></symbol>
+
+    <symbol id="v-wheel" viewBox="0 0 160 90"><circle class="p" cx="80" cy="46" r="31" /><circle class="p" cx="80" cy="46" r="14" /><path class="s" d="M80 32V60M66 46H94" /></symbol>
+    <symbol id="v-wing" viewBox="0 0 160 90"><path class="p" d="M22 66 58 22H92L138 66Z" /><path class="s" d="M34 58H129" /></symbol>
+    <symbol id="v-body" viewBox="0 0 160 90"><path class="p" d="M146 50Q142 34 116 34H34L16 14H8L12 52Q14 59 26 59H122Q142 59 146 50Z" /><path class="s" d="M122 40H134M46 45h1M60 45h1M74 45h1M88 45h1M102 45h1" /></symbol>
+    <symbol id="v-plane" viewBox="0 0 160 90"><path class="p" d="M100 36 72 8H60L70 36Z" /><path class="p" d="M146 50Q142 34 116 34H34L16 14H8L12 52Q14 59 26 59H122Q142 59 146 50Z" /><path class="p" d="M102 52H70L46 84H60Z" /><path class="s" d="M122 40H134M46 44h1M60 44h1M74 44h1M88 44h1M102 44h1" /></symbol>
+    <symbol id="v-skate" viewBox="0 0 160 90"><path class="s" style="stroke-width:7" d="M22 40Q30 52 44 52H116Q130 52 138 40" /><circle class="p" cx="52" cy="66" r="9" /><circle class="p" cx="108" cy="66" r="9" /></symbol>
+    <symbol id="v-bike" viewBox="0 0 160 90"><circle class="p" cx="46" cy="60" r="21" /><circle class="p" cx="114" cy="60" r="21" /><path class="s" d="M46 60 66 32H102L78 60ZM78 60 63 23M54 23H72M114 60 99 20H112" /></symbol>
+    <symbol id="v-car" viewBox="0 0 160 90"><path class="p" d="M14 66V48Q15 42 26 40L42 37 58 16H100L122 37 140 42Q147 45 147 54V66Z" /><path class="s" d="M54 37 64 23H76V37ZM84 37V23H97L111 37Z" /><circle class="p" cx="46" cy="67" r="12" /><circle class="p" cx="116" cy="67" r="12" /></symbol>
+  </svg>
+
+  <main>
+    <!-- ==================== はじめに ==================== -->
+    <article class="page" data-ch="intro" id="intro">
+      <div class="slide"><div class="in"><div class="body">
+        <h1>冬休みに作るプロダクトの<br />設計図をつくろう</h1>
+        <p class="lead"><em>プロダクト</em> = 誰かに届けるために作るもの</p>
+        <p>今日は完成しなくて大丈夫。「これなら作れる」と思えたらゴール。</p>
+      </div></div></div>
+    </article>
+
+    <article class="page" data-ch="intro" id="intro-presentation">
+      <div class="slide"><div class="in">
+        <h2>次回は、5分でプロダクトを見せる日</h2>
+        <div class="body">
+          <div class="five">
+            <div style="flex:45;background:#b93c0a"><b>誰に・何を</b><span>45秒</span></div>
+            <div style="flex:120;background:#0f7048"><b>デモ</b><span>2分</span></div>
+            <div style="flex:60;background:#1d4ed8"><b>仕組み</b><span>1分</span></div>
+            <div style="flex:45;background:#ab2155"><b>工夫</b><span>45秒</span></div>
+            <div style="flex:30;background:#0b6b7d"><b>これから</b><span>30秒</span></div>
+          </div>
+          <p class="lead">そのあと、みんなからの質問が3分。</p>
+          <p>スライドはなくても OK。できれば、みんなに触ってもらおう。</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="intro" id="intro-board">
+      <div class="slide"><div class="in">
+        <h2>第10回の中で使う「質問・感想ボード」</h2>
+        <div class="body">
+          <ol class="loop" style="grid-template-columns:repeat(3,1fr)">
+            <li data-step><svg class="ic"><use href="#i-play" /></svg><b>発表を聞く</b><span>「ここ、いいな」と思ったら</span></li>
+            <li data-step><svg class="ic"><use href="#i-chat" /></svg><b>その場で送る</b><span>手を挙げなくて大丈夫</span></li>
+            <li data-step><svg class="ic"><use href="#i-heart" /></svg><b>発表した人が読む</b><span>あとで何度でも読み返せる</span></li>
+          </ol>
+          <p class="lead" data-step>実は、まだ作っていません。<br /><em>今日みんなで考えて、次回までに作ってみようかなと思ったり...</em></p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="intro" id="intro-route">
+      <div class="slide"><div class="in">
+        <h2>今日のルート</h2>
+        <div class="body">
+          <ol class="route">
+            <li data-ch="experience"><i>1</i>体験<small>誰をどうしたい？</small></li>
+            <li data-ch="mvp"><i>2</i>MVP<small>小さく絞る</small></li>
+            <li data-ch="spec"><i>3</i>仕様<small>動きを決める</small></li>
+            <li data-ch="architecture"><i>4</i>仕組み<small>図にする</small></li>
+            <li data-ch="build"><i>5</i>制作<small>1つ動かす</small></li>
+            <li data-ch="plan"><i>6</i>計画<small>次回まで</small></li>
+          </ol>
+          <p class="lead"><em>第10回の中で使う質問・感想ボード</em>を一緒に考えてから、<br />自分のプロダクトでも同じことをやります。</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="intro" id="intro-worksheet">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>ワークシートを開こう</h2>
+          <ol class="todo">
+            <li><i>1</i>このスライドを自分の PC で開く</li>
+            <li><i>2</i><a class="open" target="lesson09-worksheet" href="worksheet.html">ワークシートを開く</a></li>
+            <li><i>3</i>「これから作る」か「もう作り始めている」を選ぶ</li>
+          </ol>
+          <p class="goal">書いたことは、最後に発表メモになります。</p>
+        </div>
+        <div class="clock" data-min="1" data-label="準備"></div>
+      </div></div>
+    </article>
+
+    <!-- ==================== ① 体験 ==================== -->
+    <article class="page" data-ch="experience" id="experience">
+      <div class="slide"><div class="in"><div class="body">
+        <p class="big">最近、思わず<br />友達に見せたくなった<br />アプリやゲームは<em>何？</em></p>
+      </div></div></div>
+    </article>
+
+    <article class="page" data-ch="experience" id="experience-types">
+      <div class="slide"><div class="in">
+        <h2>プロダクトの入口は3つ</h2>
+        <div class="body"><div class="cards">
+          <div class="card" data-step><svg class="ic"><use href="#i-tool" /></svg><b>便利にしたい</b><p>手を挙げなくても<br />質問できる</p></div>
+          <div class="card" data-step><svg class="ic"><use href="#i-game" /></svg><b>楽しませたい</b><p>休み時間に1分で遊べて<br />もう1回やりたくなる</p></div>
+          <div class="card" data-step><svg class="ic"><use href="#i-heart" /></svg><b>伝えたい</b><p>推しの魅力が<br />知らない人にも伝わる</p></div>
+        </div></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="experience" id="experience-person">
+      <div class="slide"><div class="in">
+        <h2>「みんな」より、たった1人を思い浮かべる</h2>
+        <div class="body"><div class="row">
+          <div style="text-align:center">
+            <div class="crowd" id="crowd"></div>
+            <p>みんなが使えるアプリ</p>
+            <p class="small">誰が喜ぶのか、ぼんやり</p>
+          </div>
+          <span class="arrow" data-step>→</span>
+          <div style="text-align:center" data-step>
+            <svg class="ic" style="width:7em;height:7em"><use href="#i-person" /></svg>
+            <p><b>授業中に手を挙げるのが苦手な、あの子</b></p>
+            <p class="small">何があると喜ぶか、想像できる</p>
+          </div>
+        </div></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="experience" id="experience-form">
+      <div class="slide"><div class="in">
+        <h2>4つ埋めると、プロダクトの紹介文になる</h2>
+        <div class="body">
+          <div class="pick" id="pick">
+            <button type="button" aria-pressed="true" data-form="聞いている人|発表中・後に|質問や感想を送る|手を挙げなくても気持ちが届く">第10回の中で使う質問・感想ボード</button>
+            <button type="button" aria-pressed="false" data-form="クラスの友達|休み時間に|1分パズルで遊ぶ|くやしくて、もう1回やりたくなる">ゲーム</button>
+            <button type="button" aria-pressed="false" data-form="推しを知らない人|ひまなときに|3問の診断をする|推しの曲を聴いてみたくなる">推しの紹介</button>
+          </div>
+          <div class="form" id="form">
+            <div><small>誰が</small><b></b></div>
+            <div><small>どんなときに</small><b></b></div>
+            <div><small>何をして</small><b></b></div>
+            <div><small>どうなる</small><b></b></div>
+          </div>
+          <p>いちばん大事なのは、最後の<em>「どうなる」</em>。</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="experience" id="experience-work">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>紹介文を1つ作ろう</h2>
+          <ol class="todo">
+            <li><i>1</i>アイデアを単語で並べる</li>
+            <li><i>2</i>AI と話してふくらませる</li>
+            <li><i>3</i>4つの欄を埋める</li>
+          </ol>
+          <p class="goal"><a target="lesson09-worksheet" href="worksheet.html#experience">ワークシート ①</a></p>
+        </div>
+        <div class="clock" data-min="10" data-label="① 体験"></div>
+      </div></div>
+    </article>
+
+    <!-- ==================== ② MVP ==================== -->
+    <article class="page" data-ch="mvp" id="mvp">
+      <div class="slide"><div class="in">
+        <h2>「遠くへ行ける乗り物」を作りたい。<br />最初に作るなら、どっち？</h2>
+        <div class="body"><div class="row">
+          <button type="button" class="flip choice"><svg aria-hidden="true"><use href="#v-wheel" /></svg><b>飛行機の車輪</b><span class="ans">まだ、どこにも行けない</span></button>
+          <button type="button" class="flip choice"><svg aria-hidden="true"><use href="#v-skate" /></svg><b>スケートボード</b><span class="ans">もう、近所に行ける！</span></button>
+        </div></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="mvp" id="mvp-steps">
+      <div class="slide"><div class="in">
+        <h2>いつ止めても、使えるものが残る作り方</h2>
+        <div class="body" style="gap:0.5em">
+          <ol class="rides">
+            <li><svg aria-hidden="true"><use href="#v-wheel" /></svg><b>車輪</b><span>乗れない</span></li>
+            <li><svg aria-hidden="true"><use href="#v-wing" /></svg><b>翼</b><span>乗れない</span></li>
+            <li><svg aria-hidden="true"><use href="#v-body" /></svg><b>胴体</b><span>乗れない</span></li>
+            <li><svg aria-hidden="true"><use href="#v-plane" /></svg><b>飛行機</b><span>最後にやっと乗れる</span></li>
+          </ol>
+          <ol class="rides good" data-step>
+            <li><svg aria-hidden="true"><use href="#v-skate" /></svg><b>スケートボード</b> <b class="badge">MVP</b><span>近所へ</span></li>
+            <li><svg aria-hidden="true"><use href="#v-bike" /></svg><b>自転車</b><span>となり町へ</span></li>
+            <li><svg aria-hidden="true"><use href="#v-car" /></svg><b>車</b><span>遠くの県へ</span></li>
+            <li><svg aria-hidden="true"><use href="#v-plane" /></svg><b>飛行機</b><span>海外へ</span></li>
+          </ol>
+          <p><em>MVP の P は、プロダクト。</em>体験が成り立つ、いちばん小さな形のこと。</p>
+          <p class="small">考え方の出典：Henrik Kniberg「Making sense of MVP」。図はこの授業用に描き直したものです。</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="mvp" id="mvp-sort">
+      <div class="slide"><div class="in">
+        <h2>仕分けてみよう：<br />それがないと、成り立たない？</h2>
+        <div class="body">
+          <p>第10回の中で使う質問・感想ボード。最初に作る3つは、どれ？</p>
+          <div class="sort">
+            <button type="button" class="flip now"><b>感想を送る</b><span class="ans">MVP</span></button>
+            <button type="button" class="flip later"><b>いいね</b><span class="ans">後回し</span></button>
+            <button type="button" class="flip later"><b>ログイン</b><span class="ans">後回し</span></button>
+            <button type="button" class="flip now"><b>発表者を選ぶ</b><span class="ans">MVP</span></button>
+            <button type="button" class="flip later"><b>AI が要約</b><span class="ans">後回し</span></button>
+            <button type="button" class="flip now"><b>一覧で読む</b><span class="ans">MVP</span></button>
+            <button type="button" class="flip later"><b>通知が届く</b><span class="ans">後回し</span></button>
+            <button type="button" class="flip later"><b>返信する</b><span class="ans">後回し</span></button>
+          </div>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="mvp" id="mvp-work">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>自分のスケートボードを決めよう</h2>
+          <ol class="todo">
+            <li><i>1</i>やりたいことを全部書く</li>
+            <li><i>2</i>「ないと成り立たない」だけ残す</li>
+            <li><i>3</i>AI に、もっと削れるか聞く</li>
+          </ol>
+          <p class="goal"><a target="lesson09-worksheet" href="worksheet.html#mvp">ワークシート ②</a></p>
+        </div>
+        <div class="clock" data-min="10" data-label="② MVP"></div>
+      </div></div>
+    </article>
+
+    <!-- ==================== ③ 仕様 ==================== -->
+    <article class="page" data-ch="spec" id="spec">
+      <div class="slide"><div class="in">
+        <h2>AI に「いい感じのジャンプゲーム作って」と頼むと？</h2>
+        <div class="body">
+          <div class="cards">
+            <div class="card" data-step><svg class="scene" viewBox="0 0 160 90" aria-hidden="true"><path class="s" d="M6 76H154M84 76l10-20 10 20" /><path class="s" stroke-dasharray="5 7" d="M34 62Q94 -14 140 62" /><rect class="f" x="82" y="14" width="18" height="18" rx="3" /></svg><b>障害物をよける</b></div>
+            <div class="card" data-step><svg class="scene" viewBox="0 0 160 90" aria-hidden="true"><path class="s" d="M20 80h42M66 58h42M28 36h40M92 18h42" /><circle class="f" cx="88" cy="46" r="9" /></svg><b>上へ登っていく</b></div>
+            <div class="card" data-step><svg class="scene" viewBox="0 0 160 90" aria-hidden="true"><path class="s" d="M6 44H40L54 32M104 76H154" /><path class="s" stroke-dasharray="5 7" d="M56 28Q96 0 128 62" /><circle class="f" cx="98" cy="22" r="9" /><path class="s" d="M136 76V54l12 6-12 6" /></svg><b>遠くまで跳ぶ</b></div>
+          </div>
+          <p class="lead" data-step>どれも「いい感じ」。<em>決めなかったことは、AI が想像で決める。</em></p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="spec" id="spec-rules">
+      <div class="slide"><div class="in">
+        <h2>仕様で決めるのは、3つだけ</h2>
+        <div class="body"><div class="cards">
+          <div class="card" data-step><svg class="ic"><use href="#i-play" /></svg><b>何をすると、<br />どうなる</b><p>スペースキーで跳ぶ</p></div>
+          <div class="card" data-step><svg class="ic"><use href="#i-warn" /></svg><b>うまく<br />いかないとき</b><p>ぶつかったら終わり</p></div>
+          <div class="card" data-step><svg class="ic"><use href="#i-flag" /></svg><b>何ができたら<br />完成</b><p>開始から結果画面まで<br />遊べる</p></div>
+        </div>
+          <p class="lead"><em>仕様</em>は、プロダクトがどう動くかの約束。</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="spec" id="spec-demo">
+      <div class="slide"><div class="in">
+        <h2>仕様どおりか、ロボットに確かめてもらおう</h2>
+        <div class="body"><div class="lab">
+          <div>
+            <ul class="rules">
+              <li>文を送ると、一覧のいちばん上に出る</li>
+              <li>空欄なら、送らずにメッセージを出す</li>
+            </ul>
+            <button type="button" class="run" id="run">自動テストを実行</button>
+            <label class="break-it"><input type="checkbox" id="sabotage" />わざと壊す</label>
+            <ul class="results" id="results" style="margin-top:0.5em"></ul>
+          </div>
+          <div class="board">
+            <p class="small">第10回の中で使う質問・感想ボード（画面だけの試作）</p>
+            <form id="board" novalidate>
+              <select id="to" aria-label="発表者"><option>A さん</option><option>B さん</option></select>
+              <input type="text" id="text" maxlength="60" autocomplete="off" aria-label="質問や感想" placeholder="質問や感想" />
+              <button type="submit">送る</button>
+            </form>
+            <p class="msg" id="msg" role="status"></p>
+            <ul class="posts" id="posts"></ul>
+          </div>
+        </div>
+          <p class="now" id="now" aria-live="polite"></p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="spec" id="spec-tests">
+      <div class="slide"><div class="in">
+        <h2>テストは、確かめる広さで3種類</h2>
+        <div class="body"><div class="cards">
+          <div class="card" data-step><svg class="ic" style="width:5em;height:5em"><use href="#i-gear" /></svg><b>ユニットテスト</b><p>部品を1つだけ</p><p class="small">空欄を見分けられる？</p></div>
+          <div class="card" data-step><div class="row" style="gap:0.3em;height:5em"><svg class="ic"><use href="#i-server" /></svg><b>⇄</b><svg class="ic"><use href="#i-db" /></svg></div><b>結合テスト</b><p>部品どうしのつながり</p><p class="small">ちゃんと DB に残る？</p></div>
+          <div class="card" data-step><svg class="ic" style="width:5em;height:5em"><use href="#i-touch" /></svg><b>E2E テスト</b><p>使う人と同じ操作を全部</p><p class="small">書いて、送って、読める？</p></div>
+        </div></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="spec" id="spec-limits">
+      <div class="slide"><div class="in">
+        <h2>テストは、たくさんあれば安心？</h2>
+        <div class="body">
+          <div class="row">
+            <button type="button" class="flip choice limit"><svg class="ic"><use href="#i-gear" /></svg><b>1000個書けばいい？</b><span class="ans">直すのも、待つのも大変</span></button>
+            <button type="button" class="flip choice limit"><svg class="ic"><use href="#i-check" /></svg><b>全部成功なら完璧？</b><span class="ans">確かめていない失敗は残る</span></button>
+          </div>
+          <p class="lead" data-step>大事な動きにしぼって書く。<em>楽しいかどうかは、人に使ってもらう。</em></p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="spec" id="spec-work">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>いちばん大事な動きを決めよう</h2>
+          <ol class="todo">
+            <li><i>1</i>MVP から、動きを1つ選ぶ</li>
+            <li><i>2</i>3つの欄を埋める</li>
+            <li><i>3</i>AI に、抜けを探してもらう</li>
+          </ol>
+          <p class="goal"><a target="lesson09-worksheet" href="worksheet.html#spec">ワークシート ③</a>　早く終わったら、テストも考えてみよう</p>
+        </div>
+        <div class="clock" data-min="10" data-label="③ 仕様"></div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="break" id="break">
+      <div class="slide"><div class="in">
+        <div>
+          <h2 style="font-size:3em">休憩</h2>
+          <p class="lead">このあとは、プロダクトの中身をのぞきます。</p>
+        </div>
+        <div class="clock" data-min="10" data-label="休憩"></div>
+      </div></div>
+    </article>
+
+    <!-- ==================== ④ アーキテクチャ ==================== -->
+    <article class="page" data-ch="architecture" id="architecture">
+      <div class="slide"><div class="in">
+        <h2>さっき送った感想、<br />となりの人の画面にも出る？</h2>
+        <div class="body">
+          <div class="row" style="gap:3em">
+            <div style="text-align:center"><svg class="ic" style="width:8em;height:8em"><use href="#i-screen" /></svg><p><b>あなたの画面</b></p><p class="small">感想が出ている</p></div>
+            <button type="button" class="flip" style="width:11em;min-height:7em"><b>となりにも出る？</b><span class="ans" style="font-size:1.3em">出ない！</span></button>
+            <div style="text-align:center"><svg class="ic" style="width:8em;height:8em;color:var(--muted)"><use href="#i-screen" /></svg><p><b>となりの画面</b></p><p class="small">？</p></div>
+          </div>
+          <p class="lead" data-step>画面どうしは、つながっていない。<em>あいだに立つ部品がいる。</em></p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="architecture" id="architecture-flow">
+      <div class="slide"><div class="in">
+        <h2>感想が、となりの人に届くまで</h2>
+        <div class="body" style="gap:0.4em">
+          <div class="net" id="net">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M14 22 50 50 14 78M50 50H86" fill="none" stroke="currentColor" stroke-width="3" vector-effect="non-scaling-stroke" /></svg>
+            <div class="node" data-n="a" style="left:14%;top:22%"><svg class="ic"><use href="#i-screen" /></svg>あなたの画面</div>
+            <div class="node" data-n="b" style="left:14%;top:78%"><svg class="ic"><use href="#i-screen" /></svg>となりの画面</div>
+            <div class="node" data-n="s" style="left:50%;top:50%"><svg class="ic"><use href="#i-server" /></svg>サーバー</div>
+            <div class="node" data-n="d" style="left:86%;top:50%"><svg class="ic"><use href="#i-db" /></svg>DB</div>
+            <span class="packet" id="packet">感想</span>
+          </div>
+          <div class="row" style="justify-content:flex-start"><button type="button" class="run" id="send" style="font-size:0.95em">送ってみる</button><p class="cap" id="cap" aria-live="polite">部品のつながり方を、アーキテクチャといいます。</p></div>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="architecture" id="architecture-parts">
+      <div class="slide"><div class="in">
+        <h2>部品図鑑：必要なものだけ選ぶ</h2>
+        <div class="body">
+          <ul class="six">
+            <li><svg class="ic"><use href="#i-screen" /></svg><div><b>画面</b><span>見せる、操作を受ける</span></div></li>
+            <li><svg class="ic"><use href="#i-save" /></svg><div><b>ブラウザ内の保存</b><span>自分の端末だけで記憶</span></div></li>
+            <li><svg class="ic"><use href="#i-server" /></svg><div><b>サーバー</b><span>受け取って、確かめる</span></div></li>
+            <li><svg class="ic"><use href="#i-db" /></svg><div><b>DB</b><span>みんなのデータを残す</span></div></li>
+            <li><svg class="ic"><use href="#i-key" /></svg><div><b>ログイン</b><span>誰なのかを確かめる</span></div></li>
+            <li><svg class="ic"><use href="#i-api" /></svg><div><b>外部 API</b><span>天気や AI を借りる</span></div></li>
+          </ul>
+          <p class="lead"><em>画面だけでも、立派なプロダクト。</em>多いほどえらい、ではない。</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="architecture" id="architecture-quiz">
+      <div class="slide"><div class="in">
+        <h2>どの部品がいる？</h2>
+        <div class="body"><div class="case">
+          <button type="button" class="flip"><b>1人で遊ぶゲーム。<br />ハイスコアを残したい</b><span class="ans">画面 + ブラウザ内の保存</span></button>
+          <button type="button" class="flip"><b>クラス全員の<br />ランキングを出したい</b><span class="ans">画面 + サーバー + DB</span></button>
+          <button type="button" class="flip"><b>今日の天気に合う<br />服をすすめたい</b><span class="ans">画面 + 外部 API</span></button>
+        </div></div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="architecture" id="architecture-work">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>自分のプロダクトを図にしよう</h2>
+          <ol class="todo">
+            <li><i>1</i>AI に、簡単な構成を相談する</li>
+            <li><i>2</i>使う部品にチェックを入れる</li>
+            <li><i>3</i>データの流れと理由を書く</li>
+          </ol>
+          <p class="goal"><a target="lesson09-worksheet" href="worksheet.html#architecture">ワークシート ④</a>　図は自動でできます</p>
+        </div>
+        <div class="clock" data-min="8" data-label="④ 作図"></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="architecture" id="architecture-explain">
+      <div class="slide"><div class="in">
+        <h2>仕組みは、3文で説明できる</h2>
+        <div class="body"><ol class="say">
+          <li data-step><b>何を使った？</b><span>画面とサーバーと DB でできています。</span></li>
+          <li data-step><b>どう流れる？</b><span>送った感想をサーバーが確かめて、DB に保存します。</span></li>
+          <li data-step><b>なぜ、それ？</b><span>ほかの人の感想も見られるようにしたかったからです。</span></li>
+        </ol></div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="architecture" id="architecture-talk">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>声に出してみよう</h2>
+          <ol class="todo">
+            <li><i>1</i>3文で書く</li>
+            <li><i>2</i>小声で読んでみる</li>
+            <li><i>3</i>AI に聞き手になってもらう</li>
+          </ol>
+          <p class="goal"><a target="lesson09-worksheet" href="worksheet.html#architecture">ワークシート ④</a>　次回の質問タイムの練習にもなります</p>
+        </div>
+        <div class="clock" data-min="5" data-label="④ 説明の練習"></div>
+      </div></div>
+    </article>
+
+    <!-- ==================== ⑤ 制作 ==================== -->
+    <article class="page" data-ch="build" id="build">
+      <div class="slide"><div class="in">
+        <h2>1つ作って、1つ確かめる</h2>
+        <div class="body">
+          <ol class="loop">
+            <li><svg class="ic"><use href="#i-robot" /></svg><b>頼む</b><span>1つだけ</span></li>
+            <li><svg class="ic"><use href="#i-play" /></svg><b>動かす</b><span>ブラウザで</span></li>
+            <li><svg class="ic"><use href="#i-check" /></svg><b>比べる</b><span>仕様どおり？</span></li>
+            <li><svg class="ic"><use href="#i-save" /></svg><b>コミット</b><span>動いたら保存</span></li>
+          </ol>
+          <p class="back">↺ くり返す</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="build" id="build-first">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>動くものを1つ作ろう（前半）</h2>
+          <ol class="todo">
+            <li><i>1</i>依頼文をコピーして AI に渡す</li>
+            <li><i>2</i>作る順番を見て、OK を出す</li>
+            <li><i>3</i>最初の1つを動かす</li>
+          </ol>
+          <p class="goal">これから作る人：画面が出て、ボタンかキーが1つ反応する<br />作り始めている人：仕様と違うところを1つ直す</p>
+        </div>
+        <div class="clock" data-min="10" data-label="⑤ 前半"></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="build" id="build-check">
+      <div class="slide"><div class="in"><div class="body">
+        <p class="big">いったん、手を止めよう。<br /><em>何か1つ、動いた？</em></p>
+        <div class="cards" style="grid-template-columns:1fr 1fr">
+          <div class="card" data-step><b>動いた！</b><p>コミットして、次の1つへ</p></div>
+          <div class="card" data-step><b>まだ動かない</b><p>もっと小さく。見た目だけでも前進</p></div>
+        </div>
+      </div></div></div>
+    </article>
+
+    <article class="page" data-ch="build" id="build-stuck">
+      <div class="slide"><div class="in">
+        <h2>5分詰まったら、一人で悩まない</h2>
+        <div class="body"><div class="cards">
+          <div class="card"><svg class="ic"><use href="#i-warn" /></svg><b>1. エラーを探す</b><p>Console と<br />ターミナルを見る</p></div>
+          <div class="card"><svg class="ic"><use href="#i-robot" /></svg><b>2. AI に見せる</b><p>エラーの全文と<br />やったことを渡す</p></div>
+          <div class="card"><svg class="ic"><use href="#i-chat" /></svg><b>3. 声をかける</b><p>講師を呼ぶ<br />いつでも OK</p></div>
+        </div></div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="build" id="build-second">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>もう1つ動かそう（後半）</h2>
+          <ol class="todo">
+            <li><i>1</i>頼む、動かす、比べる</li>
+            <li><i>2</i>動いたらコミット</li>
+            <li><i>3</i>工夫したことをメモする</li>
+          </ol>
+          <p class="goal"><a target="lesson09-worksheet" href="worksheet.html#build">ワークシート ⑤</a>　AI の案を選ばなかったことも、立派な工夫</p>
+        </div>
+        <div class="clock" data-min="10" data-label="⑤ 後半"></div>
+      </div></div>
+    </article>
+
+    <!-- ==================== ⑥ 計画 ==================== -->
+    <article class="page" data-ch="plan" id="plan">
+      <div class="slide"><div class="in">
+        <h2>次回までの3週間</h2>
+        <div class="body">
+          <ol class="dates">
+            <li><strong>1/5</strong><i></i><b>MVP が動く</b><span>始めから終わりまで</span></li>
+            <li><strong>1/12</strong><i></i><b>見せる準備</b><span>公開か、画面共有</span></li>
+            <li><strong>1/14</strong><i></i><b>5分で練習</b><span>時間を計って1回</span></li>
+            <li><strong>1/15</strong><i></i><b>発表会</b><span>見て、触って、質問する</span></li>
+          </ol>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="plan" id="plan-slack">
+      <div class="slide"><div class="in">
+        <h2>冬休み中も、困ったら Slack へ</h2>
+        <div class="body">
+          <div class="cards">
+            <div class="card"><b>やりたいこと</b><p>ジャンプさせたい</p></div>
+            <div class="card"><b>やったこと</b><p>AI のコードを貼った</p></div>
+            <div class="card"><b>起きたこと</b><p>キーを押しても動かない</p></div>
+          </div>
+          <p class="lead">この3つ + <em>スクリーンショット</em>で、早く解決。</p>
+          <p>送る前に、API キーや個人情報が写っていないか確かめよう。</p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page work" data-ch="plan" id="plan-work">
+      <div class="slide"><div class="in">
+        <div>
+          <h2>計画を立てて、持ち帰ろう</h2>
+          <ol class="todo">
+            <li><i>1</i>やることを3つ書く</li>
+            <li><i>2</i>やらないことを1つ決める</li>
+            <li><i>3</i>発表メモをダウンロードする</li>
+            <li><i>4</i>帰る前に、Slack に送る</li>
+          </ol>
+          <p class="goal"><a target="lesson09-worksheet" href="worksheet.html#plan">ワークシート ⑥</a>　書けたところまでで OK！</p>
+        </div>
+        <div class="clock" data-min="7" data-label="⑥ 計画"></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="plan" id="plan-end">
+      <div class="slide"><div class="in"><div class="body">
+        <h1>次回、<br />みんなのプロダクトに会えるのを<br />楽しみにしています。</h1>
+      </div></div></div>
+    </article>
+
+    <!-- ==================== 付録 ==================== -->
+    <article class="page" data-ch="publish" id="publish">
+      <div class="slide"><div class="in">
+        <h2>公開の方法は、部品で決まる</h2>
+        <div class="body"><div class="cards">
+          <div class="card"><svg class="ic"><use href="#i-screen" /></svg><b>画面だけ</b><p>Cloudflare に<br />ファイルを置く</p><p class="small">いちばん簡単</p></div>
+          <div class="card"><div class="row" style="gap:0.2em"><svg class="ic"><use href="#i-server" /></svg><svg class="ic"><use href="#i-db" /></svg></div><b>サーバーや DB も</b><p>Cloudflare<br />Workers + D1</p><p class="small">AI と一緒に書き換える</p></div>
+          <div class="card"><svg class="ic"><use href="#i-chat" /></svg><b>難しければ</b><p>画面共有で<br />見せる</p><p class="small">発表の内容は変わらない</p></div>
+        </div>
+          <p><a target="lesson09-worksheet" href="worksheet.html#publish">くわしい手順と AI への依頼文は、ワークシートの付録にあります</a></p>
+        </div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="publish" id="publish-steps">
+      <div class="slide"><div class="in">
+        <h2>画面だけのプロダクトを公開する</h2>
+        <div class="body"><ol class="say">
+          <li><b>1. 登録</b><span>Cloudflare のアカウントを作る</span></li>
+          <li><b>2. まとめる</b><span>公開するファイルだけを public フォルダに入れる</span></li>
+          <li><b>3. 確かめる</b><span>公開前の3つを確認する（次のページ）</span></li>
+          <li><b>4. 実行する</b><div class="cmd">npm install --global cf<br />cf auth login<br />cf deploy ./public</div></li>
+        </ol></div>
+      </div></div>
+    </article>
+
+    <article class="page" data-ch="publish" id="publish-safety">
+      <div class="slide"><div class="in">
+        <h2>公開前に、この3つだけは確かめる</h2>
+        <div class="body"><div class="cards">
+          <div class="card"><svg class="ic"><use href="#i-key" /></svg><b>秘密のキー</b><p>コードにも<br />Git の履歴にもない</p></div>
+          <div class="card"><svg class="ic"><use href="#i-person" /></svg><b>個人情報</b><p>本名、学校名、顔写真が<br />載っていない</p></div>
+          <div class="card"><svg class="ic"><use href="#i-db" /></svg><b>他人のデータ</b><p>勝手に見たり<br />変えたりできない</p></div>
+        </div></div>
+      </div></div>
+    </article>
+  </main>
+
+  <script>
+    "use strict";
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const CHAPTERS = {
+      intro: ["はじめに", "0:00-0:05"],
+      experience: ["① 体験", "0:05-0:20"],
+      mvp: ["② MVP", "0:20-0:35"],
+      spec: ["③ 仕様", "0:35-0:52"],
+      break: ["休憩", "0:52-1:02"],
+      architecture: ["④ アーキテクチャ", "1:02-1:22"],
+      build: ["⑤ 制作", "1:22-1:50"],
+      plan: ["⑥ 計画", "1:50-2:00"],
+      publish: ["付録：公開", "冬休みに読むページ"],
+    };
+    const pages = $$(".page");
+    pages.forEach((page) => {
+      const [name, time] = CHAPTERS[page.dataset.ch];
+      const tag = document.createElement("p");
+      tag.className = "ch";
+      const at = document.createElement("span");
+      at.textContent = time;
+      tag.append(name, at);
+      $(".in", page).prepend(tag);
+    });
+    $$("svg.ic").forEach((svg) => svg.setAttribute("aria-hidden", "true"));
+    Object.entries(CHAPTERS).forEach(([id, [name]]) => $("#jump").append(new Option(name, id)));
+
+    /* ---------- スライドの移動 ---------- */
+    let current = 0;
+    const stepsOf = (page) => $$("[data-step], .flip", page);
+    function setOn(el, on) {
+      el.classList.toggle("on", on);
+      if (el.matches(".flip")) el.setAttribute("aria-expanded", String(on));
+    }
+    $$(".flip").forEach((el) => {
+      setOn(el, false);
+      el.addEventListener("click", () => setOn(el, !el.classList.contains("on")));
+    });
+
+    function show(index) {
+      current = Math.min(Math.max(index, 0), pages.length - 1);
+      const page = pages[current];
+      pages.forEach((el, i) => el.classList.toggle("current", i === current));
+      document.body.dataset.ch = page.dataset.ch;
+      document.body.classList.toggle("on-work", page.classList.contains("work"));
+      $("#jump").value = page.dataset.ch;
+      $("#count").textContent = `${current + 1} / ${pages.length}`;
+      $("#prev").disabled = current === 0;
+      $("#next").disabled = current === pages.length - 1 && stepsOf(page).every((el) => el.classList.contains("on"));
+      history.replaceState(null, "", `#${page.id}`);
+    }
+    function next() {
+      const hidden = stepsOf(pages[current]).find((el) => !el.classList.contains("on"));
+      if (hidden) setOn(hidden, true);
+      else if (current < pages.length - 1) show(current + 1);
+    }
+    function prev() {
+      const shown = stepsOf(pages[current]).findLast((el) => el.classList.contains("on"));
+      if (shown) setOn(shown, false);
+      else show(current - 1);
+    }
+    $("#next").addEventListener("click", next);
+    $("#prev").addEventListener("click", prev);
+    $("#jump").addEventListener("change", (event) => {
+      show(pages.findIndex((page) => page.dataset.ch === event.target.value));
+      event.target.blur();
+    });
+    $("#full").addEventListener("click", () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen().catch((error) => console.warn("Could not enter fullscreen", error));
+    });
+    addEventListener("keydown", (event) => {
+      if (event.target.closest?.("input, select, textarea")) return;
+      if (event.key === "ArrowRight" || event.key === "PageDown") { event.preventDefault(); next(); }
+      if (event.key === "ArrowLeft" || event.key === "PageUp") { event.preventDefault(); prev(); }
+    });
+    const openHash = () => show(pages.findIndex((page) => page.id === location.hash.slice(1)));
+
+    // 講師用の一覧では、答えをすべて出した状態で見せる
+    if (new URLSearchParams(location.search).has("preview")) {
+      document.body.classList.add("preview");
+      pages.forEach((page, i) => {
+        stepsOf(page).forEach((el) => setOn(el, true));
+        $(".ch span", page).append(`　${i + 1} / ${pages.length}`);
+      });
+    }
+
+    /* ---------- タイマー ---------- */
+    const timer = { clock: null, end: 0, left: 0, running: false };
+    const format = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+    const clocks = $$(".clock");
+    clocks.forEach((clock) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      clock.append(document.createElement("output"), button);
+      $("output", clock).setAttribute("aria-live", "off");
+      button.addEventListener("click", () => {
+        if (timer.clock !== clock || (!timer.running && timer.left === 0)) startTimer(clock);
+        else if (timer.running) { timer.left = Math.max(0, timer.end - Date.now()); timer.running = false; }
+        else { timer.end = Date.now() + timer.left; timer.running = true; }
+        drawTimer();
+      });
+    });
+    function startTimer(clock) {
+      timer.clock = clock;
+      timer.left = Number(clock.dataset.min) * 60000;
+      timer.end = Date.now() + timer.left;
+      timer.running = true;
+    }
+    function drawTimer() {
+      if (timer.running) {
+        timer.left = Math.max(0, timer.end - Date.now());
+        if (timer.left === 0) timer.running = false;
+      }
+      const finished = Boolean(timer.clock) && timer.left === 0;
+      const text = finished ? "時間です" : format(timer.left);
+      $("#timer").hidden = !timer.clock;
+      $("#timer").classList.toggle("done", finished);
+      $("#timer-label").textContent = timer.clock?.dataset.label ?? "";
+      $("#timer-time").textContent = text;
+      clocks.forEach((clock) => {
+        const mine = clock === timer.clock;
+        clock.classList.toggle("done", mine && finished);
+        $("output", clock).textContent = mine ? text : format(Number(clock.dataset.min) * 60000);
+        $("button", clock).textContent = !mine ? "スタート" : finished ? "もう一度" : timer.running ? "一時停止" : "再開";
+      });
+    }
+    $("#timer-add").addEventListener("click", () => {
+      timer.left += 60000;
+      if (timer.running) timer.end += 60000;
+      else if (timer.left === 60000) { timer.end = Date.now() + 60000; timer.running = true; }
+      drawTimer();
+    });
+    $("#timer-stop").addEventListener("click", () => { timer.clock = null; timer.running = false; timer.left = 0; drawTimer(); });
+    setInterval(() => { if (timer.running) drawTimer(); }, 250);
+
+    /* ---------- ① 群衆と文の型 ---------- */
+    $("#crowd").innerHTML = '<svg aria-hidden="true"><use href="#i-person" /></svg>'.repeat(18);
+    function fillForm(button) {
+      $$("#pick button").forEach((el) => el.setAttribute("aria-pressed", String(el === button)));
+      const words = button.dataset.form.split("|");
+      $$("#form b").forEach((el, i) => { el.textContent = words[i]; });
+    }
+    $$("#pick button").forEach((button) => button.addEventListener("click", () => fillForm(button)));
+    fillForm($("#pick button"));
+
+    /* ---------- ③ ボードと自動テスト ---------- */
+    const input = $("#text");
+    const posts = $("#posts");
+    const message = $("#msg");
+    function canSend(text) {
+      if ($("#sabotage").checked) return true;
+      return text.trim() !== "";
+    }
+    function addPost(to, text) {
+      const item = document.createElement("li");
+      const name = document.createElement("b");
+      name.textContent = `${to}へ`;
+      item.append(name, text);
+      posts.prepend(item);
+    }
+    addPost("A さん", "どうやって色を変えたの？");
+    $("#board").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const ok = canSend(input.value);
+      message.classList.toggle("err", !ok);
+      if (ok) {
+        addPost($("#to").value, input.value.trim());
+        input.value = "";
+      }
+      message.textContent = ok ? "送りました" : "質問か感想を書いてください";
+    });
+    // 投影で目で追えるように、確認を1つずつ、わざとゆっくり進める
+    const sendButton = $("#board button");
+    const spotlight = (el) => {
+      $$("#spec-demo .hot").forEach((other) => other.classList.remove("hot"));
+      el?.classList.add("hot");
+    };
+    const say = (text) => { $("#now").textContent = text; };
+    async function robotSend(text, label) {
+      say(`${label}を入力する`);
+      spotlight(input);
+      input.value = "";
+      for (const letter of text) {
+        input.value += letter;
+        await wait(130);
+      }
+      await wait(800);
+      say("「送る」を押す");
+      spotlight(sendButton);
+      await wait(900);
+      $("#board").requestSubmit();
+    }
+    const TESTS = [
+      ["部品：文があれば送れる", async () => {
+        say("「よかったです」を渡したら、「送れる」と答える？");
+        await wait(1800);
+        return canSend("よかったです") === true;
+      }],
+      ["部品：空白だけなら送れない", async () => {
+        say("空白だけを渡したら、「送れない」と答える？");
+        await wait(1800);
+        return canSend("   ") === false;
+      }],
+      ["操作：空欄ならメッセージが出る", async () => {
+        const count = posts.children.length;
+        await robotSend("   ", "空白だけ");
+        say("送られずに、メッセージが出た？");
+        spotlight(message);
+        await wait(1500);
+        return message.textContent === "質問か感想を書いてください" && posts.children.length === count;
+      }],
+      ["操作：送るといちばん上に出る", async () => {
+        const count = posts.children.length;
+        await robotSend("テストの投稿です", "「テストの投稿です」");
+        say("一覧のいちばん上に出た？");
+        spotlight(posts.firstElementChild);
+        await wait(1500);
+        return posts.children.length === count + 1 && posts.firstElementChild.textContent.includes("テストの投稿です") && input.value === "";
+      }],
+    ];
+    $("#run").addEventListener("click", async () => {
+      const draft = input.value;
+      const existing = new Set(posts.children);
+      const rows = TESTS.map(([name]) => {
+        const item = document.createElement("li");
+        const mark = document.createElement("b");
+        mark.textContent = "・ 待機 ";
+        item.className = "wait";
+        item.append(mark, name);
+        return item;
+      });
+      $("#run").disabled = $("#sabotage").disabled = true;
+      $("#results").replaceChildren(...rows);
+      message.textContent = "";
+      let failed = 0;
+      for (const [index, [, check]] of TESTS.entries()) {
+        const mark = $("b", rows[index]);
+        rows[index].className = "doing";
+        mark.textContent = "▶ 確認 ";
+        const ok = await check();
+        if (!ok) failed += 1;
+        rows[index].className = ok ? "pass" : "fail";
+        mark.textContent = ok ? "✓ 成功 " : "✗ 失敗 ";
+        await wait(1000);
+      }
+      spotlight(null);
+      say(failed ? `4つのうち、${failed}つが失敗。壊れたことに気づけた！` : "4つとも成功。仕様どおりに動いている！");
+      [...posts.children].forEach((item) => { if (!existing.has(item)) item.remove(); });
+      input.value = draft;
+      message.textContent = "";
+      $("#run").disabled = $("#sabotage").disabled = false;
+    });
+
+    /* ---------- ④ データの流れ ---------- */
+    $("#send").addEventListener("click", async () => {
+      const button = $("#send");
+      const packet = $("#packet");
+      const at = { a: [14, 22], b: [14, 78], s: [50, 50], d: [86, 50] };
+      const route = [
+        ["a", "感想を書いて「送る」を押す"],
+        ["s", "サーバーが受け取り、空欄でないか確かめる"],
+        ["d", "DB に保存する"],
+        ["s", "となりの人が一覧を開くと、DB から取り出す"],
+        ["b", "となりの画面に届いた！"],
+      ];
+      const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      button.disabled = true;
+      packet.style.opacity = 1;
+      let from = at.a;
+      for (const [key, text] of route) {
+        const to = at[key];
+        const frames = [from, to].map(([x, y]) => ({ left: `${x}%`, top: `${y}%` }));
+        await packet.animate(frames, { duration: quick || from === to ? 1 : 900, easing: "ease-in-out", fill: "forwards" }).finished;
+        $$("#net .node").forEach((el) => el.classList.toggle("lit", el.dataset.n === key));
+        $("#cap").textContent = text;
+        await wait(1300);
+        from = to;
+      }
+      packet.style.opacity = 0;
+      button.disabled = false;
+      button.textContent = "もう一度";
+    });
+
+    /* ---------- 配色 ---------- */
+    function setTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      $("#theme").textContent = theme === "dark" ? "ライト表示" : "ダーク表示";
+    }
+    setTheme(document.documentElement.dataset.theme);
+    $("#theme").addEventListener("click", () => {
+      const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      setTheme(theme);
+      try { localStorage.setItem("lesson09-theme", theme); } catch (error) { console.warn("Could not save theme", error); }
+    });
+
+    drawTimer();
+    openHash();
+    addEventListener("hashchange", openHash);
+  </script>
+</body>
+</html>
